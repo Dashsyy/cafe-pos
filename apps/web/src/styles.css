@@ -1,0 +1,120 @@
+/* Colors from CLAUDE.md. Square corners, no shadows or gradients. */
+:root {
+  --page-bg: #e1efe8;
+  --page-text: #0c2f28;
+  --panel-bg: #0f3f35;
+  --panel-text: #f3fff9;
+  --quiet-bg: #1c5246;
+  --main-action-bg: #ff93bb;
+  --coffee-bg: #1b6653;
+  --coffee-text: #ffffff;
+  --tea-bg: #86cba2;
+  --fruit-bg: #f8abc7;
+  --food-bg: #f2df6b;
+  --paid-bg: #f2df6b;
+  --offline-bg: #0c2f28;
+  --offline-text: #ffffff;
+  --not-paid-bg: #9b1b1b;
+  --not-paid-text: #ffffff;
+  --dark-text: #0c2f28;
+  --touch: 48px;
+
+  font-family: 'Kantumruy Pro', sans-serif;
+  color: var(--page-text);
+  background: var(--page-bg);
+}
+
+* {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  padding: 24px;
+}
+
+/* Khmer first and larger, English below it. */
+.km {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.en {
+  display: block;
+  font-size: 1rem;
+  margin: 0;
+}
+
+.status {
+  margin: 0 24px 24px;
+  padding: 0 16px;
+  min-height: var(--touch);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+}
+
+.status .km,
+.status .en {
+  display: inline;
+  font-size: 1rem;
+}
+
+.status-online,
+.status-checking {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+}
+
+.status-offline {
+  background: var(--offline-bg);
+  color: var(--offline-text);
+}
+
+.bands {
+  display: flex;
+  flex-direction: column;
+}
+
+.band {
+  min-height: 72px;
+  padding: 12px 24px;
+}
+
+.coffee {
+  background: var(--coffee-bg);
+  color: var(--coffee-text);
+}
+
+.tea {
+  background: var(--tea-bg);
+  color: var(--dark-text);
+}
+
+.fruit {
+  background: var(--fruit-bg);
+  color: var(--dark-text);
+}
+
+.food {
+  background: var(--food-bg);
+  color: var(--dark-text);
+}
+
+.sample {
+  padding: 24px;
+  font-size: 1.25rem;
+}
