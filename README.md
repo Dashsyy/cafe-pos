@@ -29,6 +29,19 @@ npm run dev
 
 Then open http://localhost:5173. The server runs on port 3000, and the page sends its `/api` calls there.
 
+### Email codes while there is no email service
+
+No email is really sent yet. When the app "sends" a sign-up or password code,
+look in the terminal running `npm run dev` for a line like:
+
+```
+[email not really sent] to you@example.com: verify_email code 123456
+```
+
+The same codes are also saved in `.data/outbox.jsonl`.
+
+To start again with an empty database, stop the app and delete the `.data` folder.
+
 ## Test it
 
 ```bash
@@ -36,6 +49,8 @@ npm test
 ```
 
 This runs three checks in order: the type check, the unit tests (Vitest), then the browser tests (Playwright).
+The browser tests start their own copy of the app on ports 3001 and 5174, with an empty database,
+so they never touch your own data.
 
 ## Run it the way production does
 
@@ -54,5 +69,12 @@ Then open http://localhost:3000. The server shows the built page and answers the
 | Folder | What is in it |
 | --- | --- |
 | `apps/web` | The screens (React). Browser tests are in `apps/web/e2e`. |
-| `apps/server` | The server (Fastify) and the database connection. |
+| `apps/server` | The server (Fastify), the database tables (`migrations.ts`) and the API (`routes/`). |
 | `packages/shared` | Code used by both, such as the money helper. |
+
+## How shop data is kept apart (NFR-10)
+
+Every piece of shop data (staff now; products and sales later) carries the shop's ID.
+Server code reads it through `withShop()` in `apps/server/src/db.ts`. Inside it the database
+uses row-level security: it shows only that shop's rows, even if a query forgets to filter.
+`apps/server/src/isolation.test.ts` proves this.

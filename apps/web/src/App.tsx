@@ -1,61 +1,66 @@
 import { useEffect, useState } from 'react';
-import { formatMoney, khr, usd } from '@cafe-pos/shared';
+import type { RegisterState } from '@cafe-pos/shared';
+import { api, ApiError } from './api.js';
+import { ErrorMessage, T } from './i18n.js';
+import { Auth, type AuthView } from './screens/Auth.js';
+import { PinPad } from './screens/PinPad.js';
+import { Register } from './screens/Register.js';
 
-type ServerStatus = 'checking' | 'online' | 'offline';
-
-const statusText: Record<ServerStatus, { icon: string; km: string; en: string }> = {
-  checking: { icon: '…', km: 'កំពុងពិនិត្យ', en: 'Checking' },
-  online: { icon: '✓', km: 'មានអ៊ីនធឺណិត', en: 'Online' },
-  offline: { icon: '⨯', km: 'គ្មានអ៊ីនធឺណិត', en: 'Offline' },
-};
+type View = { kind: 'loading' } | { kind: 'error'; error: unknown } | { kind: 'auth'; view: AuthView } | { kind: 'register'; state: RegisterState };
 
 export function App() {
-  const [status, setStatus] = useState<ServerStatus>('checking');
+  const [view, setView] = useState<View>({ kind: 'loading' });
+
+  async function load() {
+    try {
+      setView({ kind: 'register', state: await api<RegisterState>('GET', '/api/register') });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setView({ kind: 'auth', view: { kind: 'login' } });
+      else setView({ kind: 'error', error: e });
+    }
+  }
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json() as Promise<{ status: string }>)
-      .then((body) => setStatus(body.status === 'ok' ? 'online' : 'offline'))
-      .catch(() => setStatus('offline'));
+    void load();
   }, []);
 
-  const s = statusText[status];
+  const showRegister = (state: RegisterState) => setView({ kind: 'register', state });
 
-  return (
-    <main className="page">
-      <header className="title">
-        <h1 className="km">ប្រព័ន្ធលក់ហាងកាហ្វេ</h1>
-        <p className="en">Café POS: project setup</p>
-      </header>
-
-      {/* Every status has an icon and a word, never color alone. */}
-      <p className={`status status-${status}`} role="status" data-testid="server-status">
-        <span aria-hidden="true">{s.icon}</span> <span className="km">{s.km}</span>{' '}
-        <span className="en">{s.en}</span>
-      </p>
-
-      <section className="bands" aria-label="Category colors">
-        <div className="band coffee">
-          <span className="km">កាហ្វេ</span>
-          <span className="en">Coffee</span>
-        </div>
-        <div className="band tea">
-          <span className="km">តែ</span>
-          <span className="en">Tea</span>
-        </div>
-        <div className="band fruit">
-          <span className="km">ផ្លែឈើ</span>
-          <span className="en">Fruit</span>
-        </div>
-        <div className="band food">
-          <span className="km">អាហារ</span>
-          <span className="en">Food</span>
-        </div>
-      </section>
-
-      <p className="sample" data-testid="sample-price">
-        {formatMoney(usd(250))} / {formatMoney(khr(10000))}
-      </p>
-    </main>
-  );
+  switch (view.kind) {
+    case 'loading':
+      return (
+        <main className="auth">
+          <header className="auth-header">
+            <T k="appName" />
+          </header>
+        </main>
+      );
+    case 'error':
+      return (
+        <main className="auth">
+          <header className="auth-header">
+            <T k="appName" />
+          </header>
+          <section className="auth-body">
+            <ErrorMessage error={view.error} />
+            <button className="btn btn-main" onClick={() => void load()}>
+              <T k="ok" />
+            </button>
+          </section>
+        </main>
+      );
+    case 'auth':
+      return <Auth view={view.view} go={(v) => setView({ kind: 'auth', view: v })} onLoggedIn={showRegister} />;
+    case 'register': {
+      const { state } = view;
+      if (!state.currentStaff) return <PinPad state={state} onSwitched={showRegister} />;
+      return (
+        <Register
+          state={{ ...state, currentStaff: state.currentStaff }}
+          onState={showRegister}
+          onLoggedOut={() => setView({ kind: 'auth', view: { kind: 'login' } })}
+        />
+      );
+    }
+  }
 }

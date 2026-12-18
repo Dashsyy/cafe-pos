@@ -1,25 +1,23 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import type { FastifyInstance } from 'fastify';
-import { buildApp } from './app.js';
-import { openDb } from './db.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { startTestApp, type TestApp } from './test-helpers.js';
 
 describe('server', () => {
-  let app: FastifyInstance;
-
+  let t: TestApp;
+  beforeEach(async () => {
+    t = await startTestApp();
+  });
   afterEach(async () => {
-    await app.close();
+    await t.app.close();
   });
 
   it('reports healthy when the database answers', async () => {
-    app = await buildApp({ db: await openDb() });
-    const response = await app.inject({ method: 'GET', url: '/api/health' });
+    const response = await t.app.inject({ method: 'GET', url: '/api/health' });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: 'ok', database: 'ok' });
   });
 
   it('answers 404 for an unknown API path', async () => {
-    app = await buildApp({ db: await openDb() });
-    const response = await app.inject({ method: 'GET', url: '/api/nothing-here' });
+    const response = await t.app.inject({ method: 'GET', url: '/api/nothing-here' });
     expect(response.statusCode).toBe(404);
   });
 });

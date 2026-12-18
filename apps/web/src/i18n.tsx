@@ -1,0 +1,155 @@
+import type { ReactNode } from 'react';
+import type { Role } from '@cafe-pos/shared';
+import { ApiError } from './api.js';
+
+/**
+ * All screen text, Khmer first and English below (NFR-17).
+ * The Khmer wording is a first draft: have a native speaker check it.
+ */
+export const text = {
+  appName: { km: 'ប្រព័ន្ធលក់ហាងកាហ្វេ', en: 'Café POS' },
+  login: { km: 'ចូល', en: 'Log in' },
+  loginTitle: { km: 'ចូលម៉ាស៊ីនគិតលុយ', en: 'Log in this register' },
+  signup: { km: 'ចុះឈ្មោះហាងថ្មី', en: 'Sign up a new shop' },
+  email: { km: 'អ៊ីមែល', en: 'Email' },
+  password: { km: 'ពាក្យសម្ងាត់ (យ៉ាងតិច ៨ តួ)', en: 'Password (at least 8 characters)' },
+  newPassword: { km: 'ពាក្យសម្ងាត់ថ្មី (យ៉ាងតិច ៨ តួ)', en: 'New password (at least 8 characters)' },
+  shopName: { km: 'ឈ្មោះហាង', en: 'Shop name' },
+  yourName: { km: 'ឈ្មោះរបស់អ្នក', en: 'Your name' },
+  pin: { km: 'លេខ PIN (៤ ដល់ ៦ ខ្ទង់)', en: 'PIN (4 to 6 digits)' },
+  newPin: { km: 'លេខ PIN ថ្មី (ទុកទទេ បើមិនប្តូរ)', en: 'New PIN (leave empty to keep it)' },
+  code: { km: 'លេខកូដ ៦ ខ្ទង់', en: '6-digit code' },
+  codeSent: { km: 'យើងបានផ្ញើលេខកូដទៅ', en: 'We sent a code to' },
+  verify: { km: 'ផ្ទៀងផ្ទាត់', en: 'Verify' },
+  resend: { km: 'ផ្ញើលេខកូដម្តងទៀត', en: 'Send the code again' },
+  resent: { km: 'បានផ្ញើលេខកូដថ្មី', en: 'A new code was sent' },
+  forgot: { km: 'ភ្លេចពាក្យសម្ងាត់', en: 'Forgot password' },
+  sendResetCode: { km: 'ផ្ញើលេខកូដ', en: 'Send code' },
+  resetPassword: { km: 'ប្តូរពាក្យសម្ងាត់', en: 'Set new password' },
+  passwordChanged: { km: 'បានប្តូរពាក្យសម្ងាត់ សូមចូលម្តងទៀត', en: 'Password changed. Please log in.' },
+  back: { km: 'ត្រឡប់ក្រោយ', en: 'Back' },
+  haveAccount: { km: 'មានគណនីរួចហើយ', en: 'I already have an account' },
+  whoIsUsing: { km: 'តើអ្នកណាកំពុងប្រើម៉ាស៊ីននេះ?', en: 'Who is using this register?' },
+  enterPin: { km: 'បញ្ចូលលេខ PIN', en: 'Enter your PIN' },
+  clear: { km: 'លុប', en: 'Clear' },
+  ok: { km: 'យល់ព្រម', en: 'OK' },
+  switchStaff: { km: 'ប្តូរបុគ្គលិក', en: 'Switch staff' },
+  staff: { km: 'បុគ្គលិក', en: 'Staff' },
+  addStaff: { km: 'បន្ថែមបុគ្គលិក', en: 'Add staff' },
+  name: { km: 'ឈ្មោះ', en: 'Name' },
+  role: { km: 'តួនាទី', en: 'Role' },
+  owner: { km: 'ម្ចាស់ហាង', en: 'Owner' },
+  cashier: { km: 'អ្នកគិតលុយ', en: 'Cashier' },
+  edit: { km: 'កែ', en: 'Edit' },
+  save: { km: 'រក្សាទុក', en: 'Save' },
+  cancel: { km: 'បោះបង់', en: 'Cancel' },
+  active: { km: 'កំពុងប្រើ', en: 'Active' },
+  inactive: { km: 'បានបិទ', en: 'Turned off' },
+  turnOff: { km: 'បិទ', en: 'Turn off' },
+  turnOn: { km: 'បើកវិញ', en: 'Turn on' },
+  logout: { km: 'ចាកចេញពីម៉ាស៊ីននេះ', en: 'Log out this register' },
+  signedInAs: { km: 'កំពុងប្រើ៖', en: 'Signed in:' },
+  sellingNext: { km: 'ផ្ទាំងលក់នឹងមកដល់ក្នុងជំហានបន្ទាប់', en: 'The selling screen comes in the next step.' },
+  saved: { km: 'បានរក្សាទុក', en: 'Saved' },
+} satisfies Record<string, { km: string; en: string }>;
+
+export type TextKey = keyof typeof text;
+
+/** Khmer on top and larger, English below. */
+export function T({ k, inline = false }: { k: TextKey; inline?: boolean }) {
+  return <Bilingual km={text[k].km} en={text[k].en} inline={inline} />;
+}
+
+export function Bilingual({ km, en, inline = false }: { km: ReactNode; en: ReactNode; inline?: boolean }) {
+  return (
+    <span className={inline ? 'bi bi-inline' : 'bi'}>
+      <span className="km" lang="km">
+        {km}
+      </span>
+      <span className="en" lang="en">
+        {en}
+      </span>
+    </span>
+  );
+}
+
+export function roleText(role: Role): TextKey {
+  return role === 'owner' ? 'owner' : 'cashier';
+}
+
+const khmerDigits = '០១២៣៤៥៦៧៨៩';
+export function khmerNumber(n: number): string {
+  return String(n).replace(/\d/g, (d) => khmerDigits[Number(d)]!);
+}
+
+/** Turns a server error into words a cashier understands. */
+export function errorText(error: unknown): { km: string; en: string } {
+  if (!(error instanceof ApiError)) return { km: 'មានបញ្ហា សូមព្យាយាមម្តងទៀត', en: 'Something went wrong. Please try again.' };
+  const b = error.body as { error: string; attemptsLeft?: number; retryAfterSeconds?: number };
+  const minutes = Math.max(1, Math.ceil((b.retryAfterSeconds ?? 0) / 60));
+  switch (b.error) {
+    case 'network':
+      return { km: 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបានទេ', en: 'Cannot reach the server. Check the internet.' };
+    case 'invalid_input':
+      return { km: 'សូមពិនិត្យព័ត៌មានដែលបានបញ្ចូល', en: 'Please check what you typed.' };
+    case 'email_taken':
+      return { km: 'អ៊ីមែលនេះមានគណនីរួចហើយ', en: 'This email already has an account. Log in instead.' };
+    case 'not_verified':
+      return { km: 'សូមផ្ទៀងផ្ទាត់អ៊ីមែលរបស់អ្នកជាមុនសិន', en: 'Please verify your email first.' };
+    case 'wrong_login':
+      return { km: 'អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ', en: 'Wrong email or password.' };
+    case 'wrong_code':
+      return { km: 'លេខកូដមិនត្រឹមត្រូវ', en: 'Wrong code.' };
+    case 'code_expired':
+      return { km: 'លេខកូដហួសសុពលភាព សូមស្នើលេខកូដថ្មី', en: 'This code no longer works. Ask for a new one.' };
+    case 'too_soon':
+      return {
+        km: `សូមរង់ចាំ ${khmerNumber(b.retryAfterSeconds ?? 60)} វិនាទី`,
+        en: `Please wait ${b.retryAfterSeconds ?? 60} seconds.`,
+      };
+    case 'wrong_pin':
+      return {
+        km: `លេខ PIN មិនត្រឹមត្រូវ។ នៅសល់ ${khmerNumber(b.attemptsLeft ?? 0)} ដង`,
+        en: `Wrong PIN. ${b.attemptsLeft} ${b.attemptsLeft === 1 ? 'try' : 'tries'} left.`,
+      };
+    case 'pin_locked':
+      return {
+        km: `ជាប់សោ។ សូមរង់ចាំ ${khmerNumber(minutes)} នាទី`,
+        en: `Locked after 5 wrong PINs. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+      };
+    case 'owner_only':
+      return { km: 'សម្រាប់តែម្ចាស់ហាងប៉ុណ្ណោះ', en: 'Only an owner can do this.' };
+    case 'last_owner':
+      return { km: 'ហាងត្រូវមានម្ចាស់យ៉ាងហោចណាស់ម្នាក់', en: 'The shop needs at least one active owner.' };
+    case 'not_logged_in':
+    case 'no_staff':
+      return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };
+    default:
+      return { km: 'មានបញ្ហា សូមព្យាយាមម្តងទៀត', en: 'Something went wrong. Please try again.' };
+  }
+}
+
+/** A problem message: icon and words, never color alone. Not red: red is only for "Not paid". */
+export function ErrorMessage({ error }: { error: unknown }) {
+  if (!error) return null;
+  const t = errorText(error);
+  return (
+    <p className="message message-error" role="alert">
+      <span className="icon" aria-hidden="true">
+        !
+      </span>
+      <Bilingual km={t.km} en={t.en} />
+    </p>
+  );
+}
+
+export function InfoMessage({ k }: { k: TextKey }) {
+  return (
+    <p className="message message-info" role="status">
+      <span className="icon" aria-hidden="true">
+        ✓
+      </span>
+      <T k={k} />
+    </p>
+  );
+}

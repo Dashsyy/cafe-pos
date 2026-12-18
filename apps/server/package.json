@@ -11,7 +11,9 @@
     "tsx": "^4.23.16"
   },
   "dependencies": {
+    "@cafe-pos/shared": "*",
     "@electric-sql/pglite": "^0.6.3",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
     "pg": "^8.23.1"

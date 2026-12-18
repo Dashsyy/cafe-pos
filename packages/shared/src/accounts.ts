@@ -1,0 +1,74 @@
+/** Rules for accounts, staff and PINs, used by both the server and the screens. */
+
+export type Role = 'owner' | 'cashier';
+export const ROLES: readonly Role[] = ['owner', 'cashier'];
+
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 200;
+export const MAX_NAME_LENGTH = 80;
+
+/** FR-03: a PIN is 4 to 6 digits. */
+export function isValidPin(pin: string): boolean {
+  return /^\d{4,6}$/.test(pin);
+}
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function isValidEmail(email: string): boolean {
+  const e = normalizeEmail(email);
+  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+}
+
+export function isValidPassword(password: string): boolean {
+  return password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH;
+}
+
+export function cleanName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
+export function isValidName(name: string): boolean {
+  const n = cleanName(name);
+  return n.length >= 1 && n.length <= MAX_NAME_LENGTH;
+}
+
+/** Error codes the server sends. The screens turn them into Khmer and English text. */
+export type ApiErrorCode =
+  | 'invalid_input'
+  | 'email_taken'
+  | 'not_verified'
+  | 'wrong_login'
+  | 'wrong_code'
+  | 'code_expired'
+  | 'too_soon'
+  | 'not_logged_in'
+  | 'no_staff'
+  | 'owner_only'
+  | 'not_found'
+  | 'wrong_pin'
+  | 'pin_locked'
+  | 'last_owner';
+
+export interface ApiErrorBody {
+  error: ApiErrorCode;
+  /** For wrong_pin: tries left before the lock. */
+  attemptsLeft?: number;
+  /** For pin_locked and too_soon: seconds to wait. */
+  retryAfterSeconds?: number;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: Role;
+  active: boolean;
+}
+
+export interface RegisterState {
+  shop: { id: string; name: string };
+  /** Active staff, for the PIN pad. */
+  staff: Pick<StaffMember, 'id' | 'name' | 'role'>[];
+  currentStaff: Pick<StaffMember, 'id' | 'name' | 'role'> | null;
+}
