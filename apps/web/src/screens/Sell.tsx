@@ -26,7 +26,10 @@ import {
   type SaleRecord,
   type NewSale,
   pendingSaleRecord,
+  customerView,
+  type ChangeMode,
 } from '@cafe-pos/shared';
+import { showOnCustomerScreen, thankCustomer } from '../customerScreen.js';
 import { api, ApiError } from '../api.js';
 import { connection, useConnection } from '../connection.js';
 import { nextReceiptNumber, setNextReceiptNumber } from '../device.js';
@@ -98,7 +101,22 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
     setCart(refreshCart(cartRef.current, list));
   }
 
+  const customerShop = { name: shop.name, currency: shop.currency, khrPerUsd: shop.khrPerUsd, vat: shop.vat };
+  const [cashReceived, setCashReceived] = useState<{ usd: number; khr: number; changeMode: ChangeMode } | null>(null);
+
+  // FR-23, FR-24: the customer screen follows the order, and the cash while paying.
+  useEffect(() => {
+    showOnCustomerScreen(
+      paying ? customerView(cart, customerShop, 'paying', cashReceived ?? { usd: 0, khr: 0, changeMode: 'usd' }) : customerView(cart, customerShop),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, paying, cashReceived, shop]);
+
   function finished(sale: SaleRecord, number: number, waiting = false) {
+    // FR-25: thank you, with the change, then the idle screen.
+    const p = sale.payment;
+    thankCustomer(customerView(cartRef.current, customerShop, 'thanks', { usd: p.receivedUsd, khr: p.receivedKhr, changeMode: p.changeMode }));
+    setCashReceived(null);
     setNextReceiptNumber(shop.id, register.code, number + 1);
     setCart(emptyCart());
     setOpenLine(null);
@@ -353,7 +371,11 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
           busy={pay.busy}
           error={pay.error}
           onPay={(p) => completeSale(paying, p)}
-          onCancel={() => setPaying(null)}
+          onCancel={() => {
+            setPaying(null);
+            setCashReceived(null);
+          }}
+          onReceived={setCashReceived}
         />
       )}
 

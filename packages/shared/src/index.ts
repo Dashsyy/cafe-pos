@@ -4,3 +4,4 @@ export * from './products.js';
 export * from './cart.js';
 export * from './cash.js';
 export * from './sales.js';
+export * from './customer.js';

@@ -364,6 +364,31 @@ const migrations: { id: string; sql: string }[] = [
       grant select, insert on sale_reviews to cafe_app;
     `,
   },
+  {
+    // FR-29: a tablet or phone paired with a register, to show the order to customers.
+    // Like register_sessions, these are looked up by their secret before the shop is known,
+    // so every query here also names the shop or register.
+    id: '006_customer_displays',
+    sql: `
+      -- A short code shown on the register for 10 minutes. Only its hash is kept.
+      create table display_pairings (
+        code_hash text primary key,
+        shop_id uuid not null references shops(id) on delete cascade,
+        register_id uuid not null references registers(id) on delete cascade,
+        expires_at timestamptz not null,
+        used_at timestamptz
+      );
+      create table customer_displays (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        register_id uuid not null references registers(id) on delete cascade,
+        token_hash text not null unique,
+        created_at timestamptz not null default now(),
+        revoked_at timestamptz
+      );
+      create index customer_displays_register on customer_displays(register_id) where revoked_at is null;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

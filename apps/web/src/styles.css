@@ -1097,3 +1097,216 @@ input:focus-visible {
   margin: 0 0 8px;
   padding-left: 20px;
 }
+
+/* FR-22 to FR-29: the customer screen. Big, readable from across the counter. */
+.cs {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page-bg);
+  color: var(--page-text);
+  overflow: hidden;
+}
+.cs-idle,
+.cs-thanks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  text-align: center;
+}
+.cs-idle .bi .km,
+.cs-thanks .bi .km {
+  font-size: 3rem;
+  font-weight: 600;
+}
+.cs-idle .bi .en,
+.cs-thanks .bi .en {
+  font-size: 2rem;
+}
+.cs-shop {
+  font-size: 4rem;
+  font-weight: 600;
+}
+.cs-thanks {
+  background: var(--paid-bg);
+  color: var(--dark-text);
+}
+.cs-change {
+  font-size: 2rem;
+  margin: 0;
+}
+.cs-order {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 36%);
+  min-height: 0;
+}
+/* Each item is a layer; a higher line total gets a taller layer, never shorter than readable. Long orders scroll. */
+.cs-layers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
+}
+.cs-layer {
+  flex-shrink: 0;
+  flex-basis: auto;
+  min-height: 112px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 32px;
+}
+.cs-qty {
+  font-size: 2rem;
+  font-weight: 600;
+}
+.cs-name .bi .km {
+  font-size: 2rem;
+  font-weight: 600;
+}
+.cs-name .bi .en {
+  font-size: 1.25rem;
+}
+.cs-options,
+.cs-options-en {
+  display: block;
+  font-size: 1.25rem;
+}
+.cs-price {
+  text-align: right;
+}
+.cs-gross {
+  display: block;
+  font-size: 1.1rem;
+}
+.cs-money {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.cs-money-main {
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+.cs-money-other {
+  font-size: 1.1rem;
+}
+.cs-money-big .cs-money-main {
+  font-size: 3.5rem;
+}
+.cs-money-big .cs-money-other {
+  font-size: 1.5rem;
+}
+.cs-summary {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 20px;
+}
+.cs-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  font-size: 1.25rem;
+}
+.cs-total {
+  border-top: 2px solid var(--panel-text);
+  padding-top: 16px;
+}
+.cs-total .bi .km {
+  font-size: 2rem;
+  font-weight: 600;
+}
+.cs-paying {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--quiet-bg);
+}
+.cs-connecting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--offline-bg);
+  color: var(--offline-text);
+  z-index: 2;
+}
+.cs-fullscreen {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  background: var(--quiet-bg);
+  color: var(--panel-text);
+}
+.cs-pair {
+  align-items: center;
+  justify-content: center;
+}
+.cs-pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(480px, 90vw);
+}
+.cs-code-input {
+  font-size: 2.5rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+/* Pairing a tablet, on the register. */
+.pair-dialog {
+  background: var(--page-bg);
+  color: var(--page-text);
+  padding: 24px;
+  width: min(720px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pair-dialog h2 {
+  margin: 0;
+}
+.pair-status {
+  margin: 0;
+  font-weight: 600;
+}
+.pair-code-box {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+.qr {
+  width: 220px;
+  height: 220px;
+  flex-shrink: 0;
+}
+.pair-code {
+  font-size: 3rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+.btn-small {
+  min-height: var(--touch);
+  min-width: var(--touch);
+  padding: 2px 10px;
+  background: var(--quiet-bg);
+  color: var(--panel-text);
+}

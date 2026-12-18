@@ -176,6 +176,28 @@ export const text = {
     km: 'លេខវិក្កយបត្រត្រូវបានប្រើរួចហើយ ដូច្នេះការលក់នេះបានលេខថ្មី',
     en: 'The receipt number was already used, so this sale got a new number.',
   },
+  customerScreen: { km: 'អេក្រង់អតិថិជន', en: 'Customer screen' },
+  tablet: { km: 'ថេប្លេត', en: 'Tablet' },
+  connecting: { km: 'កំពុងភ្ជាប់…', en: 'Connecting…' },
+  fillScreen: { km: 'ចុចដើម្បីពេញអេក្រង់', en: 'Tap to fill the screen' },
+  stillNeeded: { km: 'នៅខ្វះ', en: 'Still needed' },
+  pairTitle: { km: 'ភ្ជាប់ថេប្លេត ឬទូរស័ព្ទ', en: 'Pair a tablet or phone' },
+  pairHelpTablet: {
+    km: 'វាយលេខកូដដែលបង្ហាញនៅលើម៉ាស៊ីនគិតលុយ (ប៊ូតុង «ថេប្លេត»)',
+    en: 'Type the code shown on the register (the "Tablet" button).',
+  },
+  pairHelpRegister: {
+    km: 'នៅលើថេប្លេត ស្កេន QR នេះដោយកាមេរ៉ា ឬបើក /customer ហើយវាយលេខកូដ។ លេខកូដប្រើបាន ១០ នាទី។',
+    en: 'On the tablet, scan this QR code with the camera, or open /customer and type the code. The code works for 10 minutes.',
+  },
+  pairCode: { km: 'លេខកូដ', en: 'Code' },
+  pairButton: { km: 'ភ្ជាប់', en: 'Pair' },
+  unpair: { km: 'ឈប់ភ្ជាប់ថេប្លេត', en: 'Unpair tablet' },
+  tabletConnected: { km: 'ថេប្លេតបានភ្ជាប់', en: 'Tablet connected' },
+  tabletNotConnected: { km: 'ថេប្លេតមិនបានភ្ជាប់', en: 'Tablet not connected' },
+  noTablet: { km: 'មិនទាន់ភ្ជាប់ថេប្លេត', en: 'No tablet paired' },
+  customerScreenClosed: { km: 'អេក្រង់អតិថិជនបានបិទ', en: 'Customer screen closed' },
+  reopen: { km: 'បើកម្តងទៀត', en: 'Open again' },
 } satisfies Record<string, { km: string; en: string }>;
 
 export type TextKey = keyof typeof text;

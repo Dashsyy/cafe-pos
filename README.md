@@ -104,6 +104,22 @@ uses row-level security: it shows only that shop's rows, even if a query forgets
 - An owner cannot log the register out while sales are still waiting to send.
 - If someone switched staff while offline, the register asks for a PIN once more when the internet is back.
 
+## Customer screen (FR-22 to FR-25, FR-27 to FR-29)
+
+One page, `/customer`, used two ways. It only shows the order; it can never change the sale.
+
+- **Second monitor:** the **Customer screen** button opens it in a new window. In Chrome or Edge it moves to the
+  second monitor when the browser allows; otherwise drag it there. Tap "Tap to fill the screen" once.
+  It gets the order straight from the register on the same computer, so it works without internet.
+- **Tablet or phone:** press **Tablet**, then **Pair**. Scan the QR code with the tablet's camera, or open
+  `/customer` on the tablet and type the 6-letter code. The code works once, for 10 minutes. After that the tablet
+  stays paired and reconnects by itself. One tablet per register: pairing a new one ends the old one.
+  This needs internet on both devices.
+- It shows items, options, quantities, discounts and the total; cash received and change while paying;
+  then "Thank you" for 5 seconds. Staff names, notes and discount reasons are never sent to it
+  (`packages/shared/src/customer.ts`), and the server removes anything extra before passing the order on.
+- If the screen closes or the tablet disconnects, the cashier sees a warning and keeps selling.
+
 ## Change log (NFR-13)
 
 Price changes, option price changes, new and archived products, settings changes, discounts, voids, refunds,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   amountDue,
   changeChoices,
@@ -26,6 +26,7 @@ export function CashDialog({
   error,
   onPay,
   onCancel,
+  onReceived,
 }: {
   total: number;
   shop: Shop;
@@ -33,6 +34,8 @@ export function CashDialog({
   error: unknown;
   onPay: (p: { receivedUsd: number; receivedKhr: number; changeMode: ChangeMode }) => void;
   onCancel: () => void;
+  /** FR-24: what the customer screen shows while the cashier types. */
+  onReceived?: (r: { usd: number; khr: number; changeMode: ChangeMode }) => void;
 }) {
   const due = amountDue(total, shop.currency, shop.khrPerUsd);
   const [usdText, setUsdText] = useState('');
@@ -47,6 +50,10 @@ export function CashDialog({
   const chosen: ChangeMode = mode ?? suggestedChangeMode(c, received);
   const show = (cur: 'USD' | 'KHR', amount: number) => formatMoney(money(cur, amount));
   const shortText = show(shop.currency, c.short);
+  useEffect(() => {
+    onReceived?.({ usd: received.usd, khr: received.khr, changeMode: chosen });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [received.usd, received.khr, chosen]);
 
   const quick: { label: string; usd?: number; khr?: number }[] = [
     { label: `${show('USD', due.usd)}`, usd: due.usd },

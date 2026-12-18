@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { RegisterState } from '@cafe-pos/shared';
 import { api, ApiError } from '../api.js';
 import { useConnection } from '../connection.js';
+import { startCustomerScreen } from '../customerScreen.js';
+import { CustomerButtons, CustomerWarnings } from './CustomerControls.js';
 import { OfflineIcon, WaitingIcon } from '../icons.js';
 import { Bilingual, ErrorMessage, T, khmerNumber, roleText, type TextKey } from '../i18n.js';
 import { sendWaitingSales, setStaffChangedOffline, updateCounts, waitingSales } from '../offline.js';
@@ -87,6 +89,9 @@ export function Register({ state, onState, onLoggedOut }: Props) {
   const pages: Page[] = isOwner ? ['sell', 'sales', 'menu', 'staff', 'settings'] : ['sell', 'sales'];
   const refresh = async () => onState(await api<RegisterState>('GET', '/api/register'));
   useSendWaitingSales(state.shop.id);
+  // FR-22 to FR-29: keep the customer screen up to date while the register is open.
+  const { name, currency, khrPerUsd, vat } = state.shop;
+  useEffect(() => startCustomerScreen({ name, currency, khrPerUsd, vat }), [name, currency, khrPerUsd, vat]);
 
   async function lock() {
     try {
@@ -111,6 +116,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       <header className="bar">
         <span className="bar-title">{state.shop.name}</span>
         <ConnectionStatus />
+        <CustomerWarnings />
         <span className="bar-who" data-testid="current-staff">
           <T k="signedInAs" inline /> <strong>{me.name}</strong> · <T k={roleText(me.role)} inline />
         </span>
@@ -121,6 +127,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
                 <T k={p as TextKey} />
               </button>
             ))}
+          <CustomerButtons />
           <button
             className="btn btn-quiet"
             disabled={busy}

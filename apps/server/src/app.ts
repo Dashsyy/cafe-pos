@@ -6,6 +6,7 @@ import { ApiError } from './errors.js';
 import type { MessageSender } from './messages.js';
 import { migrate } from './migrations.js';
 import { accountRoutes } from './routes/accounts.js';
+import { DisplayHub, displayRoutes } from './routes/display.js';
 import { productRoutes } from './routes/products.js';
 import { registerRoutes } from './routes/register.js';
 import { saleRoutes } from './routes/sales.js';
@@ -55,6 +56,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   settingsRoutes(app, { db });
   productRoutes(app, { db });
   saleRoutes(app, { db, now });
+  displayRoutes(app, { db, now, hub: new DisplayHub() });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

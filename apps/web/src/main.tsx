@@ -7,10 +7,12 @@ import '@fontsource/kantumruy-pro/latin-400.css';
 import '@fontsource/kantumruy-pro/latin-600.css';
 import './styles.css';
 import { App } from './App.js';
+import { CustomerScreen } from './screens/Customer.js';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {/* FR-22, FR-29: the customer screen is its own page. */}
+    {location.pathname.startsWith('/customer') ? <CustomerScreen /> : <App />}
   </StrictMode>,
 );
 

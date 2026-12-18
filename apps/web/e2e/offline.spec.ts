@@ -103,6 +103,7 @@ test('sells with no internet, switches staff by PIN, and sends every sale once w
 test('an owner cannot log out while sales are waiting to be sent', async ({ page, context }) => {
   await signUp(page, uniqueEmail());
   await addSampleMenu(page);
+  await expect(menu(page).getByRole('button', { name: /Lime juice/ })).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
   await context.setOffline(true);
