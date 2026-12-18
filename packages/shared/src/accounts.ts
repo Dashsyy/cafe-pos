@@ -49,7 +49,10 @@ export type ApiErrorCode =
   | 'not_found'
   | 'wrong_pin'
   | 'pin_locked'
-  | 'last_owner';
+  | 'last_owner'
+  | 'currency_locked'
+  | 'bad_photo'
+  | 'photo_too_big';
 
 export interface ApiErrorBody {
   error: ApiErrorCode;
@@ -67,7 +70,7 @@ export interface StaffMember {
 }
 
 export interface RegisterState {
-  shop: { id: string; name: string };
+  shop: { id: string; name: string; currency: 'USD' | 'KHR'; khrPerUsd: number };
   /** Active staff, for the PIN pad. */
   staff: Pick<StaffMember, 'id' | 'name' | 'role'>[];
   currentStaff: Pick<StaffMember, 'id' | 'name' | 'role'> | null;

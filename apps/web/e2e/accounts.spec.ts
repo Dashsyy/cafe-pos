@@ -1,24 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { lastCode } from './outbox.js';
-
-function uniqueEmail() {
-  return `owner-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
-}
-
-async function signUp(page: Page, email: string) {
-  await page.goto('/');
-  await page.getByRole('button', { name: /Sign up a new shop/ }).click();
-  await page.getByLabel(/Email/).fill(email);
-  await page.getByLabel(/Password/).fill('password123');
-  await page.getByLabel(/Shop name/).fill('Green Cup');
-  await page.getByLabel(/Your name/).fill('Dara');
-  await page.getByLabel(/PIN/).fill('1234');
-  await page.getByRole('button', { name: /Sign up a new shop/ }).click();
-
-  await expect(page.getByText(/We sent a code to/)).toBeVisible();
-  await page.getByLabel(/6-digit code/).fill(await lastCode(email, 'verify_email'));
-  await page.getByRole('button', { name: /Verify/ }).click();
-}
+import { lastCode, signUp, uniqueEmail } from './helpers.js';
 
 async function typePin(page: Page, name: string, pin: string) {
   await page.getByRole('button', { name: new RegExp(name) }).click();

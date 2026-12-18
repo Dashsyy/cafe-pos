@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { withShop } from './db.js';
 import { addStaff, createShop, startTestApp, switchTo, type TestApp } from './test-helpers.js';
+import { latte, PNG } from './test-fixtures.js';
 
 /** NFR-10: one shop can never read or change another shop's data. */
 describe('shop separation', () => {
@@ -74,5 +75,44 @@ describe('shop separation', () => {
     await expect(withShop(t.db, a.shopId, (tx) => tx.query('select * from accounts'))).rejects.toThrow(
       /permission denied/,
     );
+  });
+
+  it("a shop cannot see, change, archive or use the photos of another shop's products", async () => {
+    const a = await createShop(t, 'Shop A');
+    const b = await createShop(t, 'Shop B');
+    const bProduct = (
+      await t.app.inject({ method: 'POST', url: '/api/products', headers: { cookie: b.cookie }, payload: latte })
+    ).json();
+    const withPhoto = await t.app.inject({
+      method: 'PUT',
+      url: `/api/products/${bProduct.id}/photo`,
+      headers: { cookie: b.cookie, 'content-type': 'image/png' },
+      payload: PNG,
+    });
+    const photoUrl = withPhoto.json().photoUrl as string;
+
+    const as = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, payload?: object) =>
+      t.app.inject({ method, url, payload, headers: { cookie: a.cookie } });
+
+    expect((await as('GET', '/api/products')).json()).toEqual([]);
+    expect((await as('GET', '/api/products?archived=true')).json()).toEqual([]);
+    expect((await as('PUT', `/api/products/${bProduct.id}`, { ...latte, price: 1 })).statusCode).toBe(404);
+    expect((await as('POST', `/api/products/${bProduct.id}/archive`, { archived: true })).statusCode).toBe(404);
+    expect((await as('DELETE', `/api/products/${bProduct.id}/photo`)).statusCode).toBe(404);
+    expect((await as('GET', photoUrl)).statusCode).toBe(404);
+
+    // Shop B's product is unchanged.
+    const bList = (await t.app.inject({ method: 'GET', url: '/api/products', headers: { cookie: b.cookie } })).json();
+    expect(bList[0]).toMatchObject({ price: 250, archived: false, photoUrl });
+  });
+
+  it('the price log cannot be changed or deleted, even by server code (NFR-13)', async () => {
+    const a = await createShop(t, 'Shop A');
+    await t.app.inject({ method: 'POST', url: '/api/products', headers: { cookie: a.cookie }, payload: latte });
+    await expect(withShop(t.db, a.shopId, (tx) => tx.query('delete from audit_log'))).rejects.toThrow(/permission denied/);
+    await expect(withShop(t.db, a.shopId, (tx) => tx.query(`update audit_log set staff_name = 'x'`))).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(withShop(t.db, a.shopId, (tx) => tx.query('delete from products'))).rejects.toThrow(/permission denied/);
   });
 });

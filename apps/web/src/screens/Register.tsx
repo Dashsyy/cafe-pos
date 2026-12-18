@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import type { RegisterState } from '@cafe-pos/shared';
 import { api } from '../api.js';
-import { ErrorMessage, T, roleText } from '../i18n.js';
+import { ErrorMessage, T, roleText, type TextKey } from '../i18n.js';
 import { useAction } from './forms.js';
+import { MenuScreen } from './Menu.js';
+import { SettingsScreen } from './Settings.js';
 import { StaffScreen } from './Staff.js';
 
 type CurrentStaff = NonNullable<RegisterState['currentStaff']>;
+type Page = 'sell' | 'menu' | 'staff' | 'settings';
 
 interface Props {
   state: RegisterState & { currentStaff: CurrentStaff };
@@ -15,10 +18,12 @@ interface Props {
 
 /** The register once someone has typed their PIN. The selling screen will live here (step 4). */
 export function Register({ state, onState, onLoggedOut }: Props) {
-  const [page, setPage] = useState<'home' | 'staff'>('home');
+  const [page, setPage] = useState<Page>('sell');
   const { busy, error, run } = useAction();
   const me = state.currentStaff;
   const isOwner = me.role === 'owner';
+  const pages: Page[] = isOwner ? ['sell', 'menu', 'staff', 'settings'] : ['sell'];
+  const refresh = async () => onState(await api<RegisterState>('GET', '/api/register'));
 
   return (
     <main className="register">
@@ -28,11 +33,12 @@ export function Register({ state, onState, onLoggedOut }: Props) {
           <T k="signedInAs" inline /> <strong>{me.name}</strong> · <T k={roleText(me.role)} inline />
         </span>
         <nav className="bar-actions">
-          {isOwner && (
-            <button className="btn btn-quiet" aria-pressed={page === 'staff'} onClick={() => setPage(page === 'staff' ? 'home' : 'staff')}>
-              <T k={page === 'staff' ? 'back' : 'staff'} />
-            </button>
-          )}
+          {pages.length > 1 &&
+            pages.map((p) => (
+              <button key={p} className="btn btn-quiet" aria-pressed={page === p} onClick={() => setPage(p)}>
+                <T k={p as TextKey} />
+              </button>
+            ))}
           <button
             className="btn btn-quiet"
             disabled={busy}
@@ -58,9 +64,10 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       </header>
       <ErrorMessage error={error} />
 
-      {page === 'staff' && isOwner ? (
-        <StaffScreen currentStaffId={me.id} onChanged={async () => onState(await api<RegisterState>('GET', '/api/register'))} />
-      ) : (
+      {isOwner && page === 'staff' && <StaffScreen currentStaffId={me.id} onChanged={refresh} />}
+      {isOwner && page === 'menu' && <MenuScreen shop={state.shop} />}
+      {isOwner && page === 'settings' && <SettingsScreen shop={state.shop} onSaved={refresh} />}
+      {(!isOwner || page === 'sell') && (
         <section className="placeholder">
           <T k="sellingNext" />
         </section>

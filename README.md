@@ -74,7 +74,13 @@ Then open http://localhost:3000. The server shows the built page and answers the
 
 ## How shop data is kept apart (NFR-10)
 
-Every piece of shop data (staff now; products and sales later) carries the shop's ID.
+Every piece of shop data (staff, products, options, photos, the change log; sales later) carries the shop's ID.
 Server code reads it through `withShop()` in `apps/server/src/db.ts`. Inside it the database
 uses row-level security: it shows only that shop's rows, even if a query forgets to filter.
 `apps/server/src/isolation.test.ts` proves this.
+
+## Change log (NFR-13)
+
+Price changes, option price changes, new and archived products, and settings changes are saved
+in the `audit_log` table with the staff member's name and the time. The server can add rows and
+read them, but the database refuses to change or delete them.

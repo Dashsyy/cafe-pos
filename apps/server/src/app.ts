@@ -6,7 +6,9 @@ import { ApiError } from './errors.js';
 import type { MessageSender } from './messages.js';
 import { migrate } from './migrations.js';
 import { accountRoutes } from './routes/accounts.js';
+import { productRoutes } from './routes/products.js';
 import { registerRoutes } from './routes/register.js';
+import { settingsRoutes } from './routes/settings.js';
 import { staffRoutes } from './routes/staff.js';
 
 export interface AppOptions {
@@ -33,6 +35,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) return reply.code(error.status).send(error.body);
     const status = (error as { statusCode?: number }).statusCode;
+    if (status === 413) return reply.code(413).send({ error: 'photo_too_big' });
     if ((error as { validation?: unknown }).validation || status === 400 || status === 415) {
       return reply.code(400).send({ error: 'invalid_input' });
     }
@@ -48,6 +51,8 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   accountRoutes(app, { db, messages, now });
   registerRoutes(app, { db, now });
   staffRoutes(app, { db, now });
+  settingsRoutes(app, { db });
+  productRoutes(app, { db });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

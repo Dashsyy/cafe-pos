@@ -87,6 +87,107 @@ const migrations: { id: string; sql: string }[] = [
       grant select, insert, update on staff to cafe_app;
     `,
   },
+  {
+    id: '002_products_options_audit',
+    sql: `
+      -- KH-01: each shop has one main currency, and a riel-per-dollar rate the owner sets.
+      alter table shops add column currency text not null default 'USD' check (currency in ('USD', 'KHR'));
+      alter table shops add column khr_per_usd int not null default 4100 check (khr_per_usd between 1 and 100000);
+
+      -- Product photos, stored in the database (small, resized before upload).
+      create table photos (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        content_type text not null check (content_type in ('image/jpeg', 'image/png', 'image/webp')),
+        data bytea not null,
+        created_at timestamptz not null default now()
+      );
+      create index photos_shop on photos(shop_id);
+
+      -- FR-05: products. Price is a whole number in the shop's currency (cents or riel).
+      create table products (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        name_km text not null default '',
+        name_en text not null default '',
+        category text not null check (category in ('coffee', 'tea', 'fruit', 'food')),
+        price integer not null check (price between 0 and 1000000000),
+        photo_id uuid references photos(id) on delete set null,
+        archived_at timestamptz,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        check (name_km <> '' or name_en <> '')
+      );
+      create index products_shop on products(shop_id);
+
+      -- FR-07: option groups ("Size": pick one; "Extras": pick any) and their choices.
+      create table option_groups (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        product_id uuid not null references products(id) on delete cascade,
+        name_km text not null default '',
+        name_en text not null default '',
+        kind text not null check (kind in ('one', 'many')),
+        position int not null,
+        check (name_km <> '' or name_en <> '')
+      );
+      create index option_groups_product on option_groups(product_id);
+
+      create table product_options (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        group_id uuid not null references option_groups(id) on delete cascade,
+        name_km text not null default '',
+        name_en text not null default '',
+        -- Added to the product price. Can be negative, such as a smaller size.
+        price_delta integer not null default 0 check (price_delta between -1000000000 and 1000000000),
+        position int not null,
+        check (name_km <> '' or name_en <> '')
+      );
+      create index product_options_group on product_options(group_id);
+
+      -- NFR-13: who changed what, when. Rows can be added and read, never changed or deleted.
+      create table audit_log (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        staff_id uuid references staff(id),
+        staff_name text not null,
+        action text not null,
+        entity_id uuid,
+        details jsonb not null default '{}',
+        reason text,
+        created_at timestamptz not null default now()
+      );
+      create index audit_log_shop on audit_log(shop_id, created_at);
+
+      alter table photos enable row level security;
+      alter table products enable row level security;
+      alter table option_groups enable row level security;
+      alter table product_options enable row level security;
+      alter table audit_log enable row level security;
+      create policy shop_isolation on photos
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on products
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on option_groups
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on product_options
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on audit_log
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+
+      grant select, insert, delete on photos to cafe_app;
+      -- Products are archived, never deleted.
+      grant select, insert, update on products to cafe_app;
+      grant select, insert, update, delete on option_groups, product_options to cafe_app;
+      grant select, insert on audit_log to cafe_app;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

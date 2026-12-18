@@ -51,6 +51,46 @@ export const text = {
   signedInAs: { km: 'កំពុងប្រើ៖', en: 'Signed in:' },
   sellingNext: { km: 'ផ្ទាំងលក់នឹងមកដល់ក្នុងជំហានបន្ទាប់', en: 'The selling screen comes in the next step.' },
   saved: { km: 'បានរក្សាទុក', en: 'Saved' },
+  sell: { km: 'លក់', en: 'Sell' },
+  menu: { km: 'ម៉ឺនុយ', en: 'Menu' },
+  settings: { km: 'ការកំណត់', en: 'Settings' },
+  coffee: { km: 'កាហ្វេ', en: 'Coffee' },
+  tea: { km: 'តែ', en: 'Tea' },
+  fruit: { km: 'ផ្លែឈើ', en: 'Fruit' },
+  food: { km: 'អាហារ', en: 'Food' },
+  addProduct: { km: 'បន្ថែមមុខទំនិញ', en: 'Add product' },
+  editProduct: { km: 'កែមុខទំនិញ', en: 'Edit product' },
+  nameKm: { km: 'ឈ្មោះជាភាសាខ្មែរ', en: 'Khmer name' },
+  nameEn: { km: 'ឈ្មោះជាភាសាអង់គ្លេស', en: 'English name' },
+  category: { km: 'ប្រភេទ', en: 'Category' },
+  price: { km: 'តម្លៃ', en: 'Price' },
+  photo: { km: 'រូបថត', en: 'Photo' },
+  choosePhoto: { km: 'ជ្រើសរើសរូបថត', en: 'Choose photo' },
+  removePhoto: { km: 'ដករូបថតចេញ', en: 'Remove photo' },
+  optionGroups: { km: 'ជម្រើស (ដូចជា ទំហំ ឬបន្ថែម)', en: 'Options (such as size or extras)' },
+  addGroup: { km: 'បន្ថែមក្រុមជម្រើស', en: 'Add option group' },
+  groupName: { km: 'ឈ្មោះក្រុម', en: 'Group name' },
+  pickOne: { km: 'ជ្រើសតែមួយ', en: 'Pick one' },
+  pickMany: { km: 'ជ្រើសបានច្រើន', en: 'Pick any' },
+  addOption: { km: 'បន្ថែមជម្រើស', en: 'Add choice' },
+  priceChange: { km: 'តម្លៃបន្ថែម', en: 'Price change' },
+  remove: { km: 'ដកចេញ', en: 'Remove' },
+  removeGroup: { km: 'ដកក្រុមនេះចេញ', en: 'Remove this group' },
+  archive: { km: 'ដាក់ក្នុងបណ្ណសារ', en: 'Archive' },
+  restore: { km: 'យកមកលក់វិញ', en: 'Restore' },
+  archived: { km: 'ក្នុងបណ្ណសារ', en: 'Archived' },
+  showArchived: { km: 'បង្ហាញមុខទំនិញក្នុងបណ្ណសារ', en: 'Show archived products' },
+  hideArchived: { km: 'លាក់មុខទំនិញក្នុងបណ្ណសារ', en: 'Hide archived products' },
+  noProducts: { km: 'មិនទាន់មានមុខទំនិញ', en: 'No products yet' },
+  shopNameLabel: { km: 'ឈ្មោះហាង', en: 'Shop name' },
+  mainCurrency: { km: 'រូបិយប័ណ្ណគោល', en: 'Main currency' },
+  usd: { km: 'ដុល្លារ', en: 'US dollar (USD)' },
+  khr: { km: 'រៀល', en: 'Riel (KHR)' },
+  rate: { km: 'អត្រាប្តូរប្រាក់ (រៀល ក្នុង ១ ដុល្លារ)', en: 'Exchange rate (riel for 1 dollar)' },
+  currencyNote: {
+    km: 'តម្លៃទាំងអស់ប្រើរូបិយប័ណ្ណគោល។ អាចប្តូរបានតែមុនពេលបន្ថែមមុខទំនិញដំបូង។',
+    en: 'All prices use the main currency. It can only change before the first product is added.',
+  },
 } satisfies Record<string, { km: string; en: string }>;
 
 export type TextKey = keyof typeof text;
@@ -121,6 +161,15 @@ export function errorText(error: unknown): { km: string; en: string } {
       return { km: 'សម្រាប់តែម្ចាស់ហាងប៉ុណ្ណោះ', en: 'Only an owner can do this.' };
     case 'last_owner':
       return { km: 'ហាងត្រូវមានម្ចាស់យ៉ាងហោចណាស់ម្នាក់', en: 'The shop needs at least one active owner.' };
+    case 'currency_locked':
+      return {
+        km: 'មិនអាចប្តូររូបិយប័ណ្ណគោលបានទេ ព្រោះមានមុខទំនិញរួចហើយ',
+        en: 'The main currency cannot change after products are added.',
+      };
+    case 'bad_photo':
+      return { km: 'ឯកសារនេះមិនមែនជារូបថតដែលប្រើបានទេ', en: 'This file is not a photo we can use. Try a JPG or PNG.' };
+    case 'photo_too_big':
+      return { km: 'រូបថតធំពេក', en: 'The photo is too big.' };
     case 'not_logged_in':
     case 'no_staff':
       return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };
