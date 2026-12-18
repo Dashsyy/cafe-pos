@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { openDb } from './db.js';
+import { FakeKhqrProvider } from './khqr/fake.js';
 import { LogMessageSender } from './messages.js';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -21,7 +22,12 @@ const db = await openDb({
 const outboxFile = process.env.NODE_ENV === 'production' ? undefined : (process.env.OUTBOX_FILE ?? `${dataRoot}outbox.jsonl`);
 const messages = new LogMessageSender((msg) => console.log(msg), outboxFile);
 
+// KHQR (FR-17): the real provider (ABA PayWay or Bakong) is not chosen yet. Until then, outside production,
+// a fake one makes test codes nobody can really pay. In production KHQR stays off.
+const khqr = process.env.NODE_ENV === 'production' ? null : new FakeKhqrProvider();
+
 const app = await buildApp({
+  khqr,
   db,
   messages,
   webDir: existsSync(webDir) ? webDir : undefined,

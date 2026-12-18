@@ -120,9 +120,35 @@ One page, `/customer`, used two ways. It only shows the order; it can never chan
   (`packages/shared/src/customer.ts`), and the server removes anything extra before passing the order on.
 - If the screen closes or the tablet disconnects, the cashier sees a warning and keeps selling.
 
+## KHQR payment (FR-17, FR-18, KH-03, KH-04)
+
+The KHQR provider (ABA PayWay or Bakong) is not chosen yet. All provider code sits behind one interface,
+`apps/server/src/khqr/provider.ts`. Until a real one is added:
+
+- Outside production, a **fake provider** makes real-format KHQR codes for a test account nobody can pay.
+  The dialog says "This is a test bank" and has a **Test: pretend the customer paid** button.
+- In production KHQR is turned off, and the **Show KHQR** button does not appear.
+
+How it works:
+
+- **Show KHQR** (pink) checks the order on the server, then shows a code for the exact amount, in dollars or riel
+  (riel without decimals). The customer screen shows the same code. It works for 15 minutes.
+  It needs internet, so the button is off when offline.
+- The sale stays **Not paid** (red, with an icon and the words) until the server asks the provider and the provider
+  says the money arrived. A payment message only makes the server ask; it never marks anything paid by itself,
+  and a message with a bad signature is refused.
+- Each payment counts once, by the provider's transaction id. The same message twice has no extra effect.
+- If no confirmation comes (FR-18): **Check again**, **Cancel** (the order stays), or **Mark paid**. Anyone can
+  mark it paid, but must give a reason. That is logged, and the sale shows **Needs review** for the owner.
+  The reason is not printed on the receipt.
+- Money that belongs to no sale (paid twice, paid after cancel or expiry, or the wrong amount) is listed for the
+  owner on the **Sales** page under **KHQR money to give back**. After returning it through the bank, the owner
+  marks it given back and says how.
+- Not built yet: splitting one sale between cash and KHQR (FR-19 is a "Should").
+
 ## Change log (NFR-13)
 
 Price changes, option price changes, new and archived products, settings changes, discounts, voids, refunds,
-flagged offline sales and owner checks are saved
+flagged offline sales, KHQR payments marked paid by hand, KHQR money given back and owner checks are saved
 in the `audit_log` table with the staff member's name and the time. The server can add rows and
 read them, but the database refuses to change or delete them.

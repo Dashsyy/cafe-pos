@@ -19,9 +19,10 @@ export interface SaleSettings {
  * - discount_over_limit: a cashier gave more discount than the shop allows.
  * - not_enough_cash: the cash recorded does not cover the total.
  * - renumbered: the receipt number was already used, so the sale got a new one.
+ * - khqr_marked_paid: a KHQR sale was marked paid by hand, without the provider's confirmation (FR-18).
  */
-export type ReviewFlag = 'prices_changed' | 'discount_over_limit' | 'not_enough_cash' | 'renumbered';
-export const REVIEW_FLAGS: readonly ReviewFlag[] = ['prices_changed', 'discount_over_limit', 'not_enough_cash', 'renumbered'];
+export type ReviewFlag = 'prices_changed' | 'discount_over_limit' | 'not_enough_cash' | 'renumbered' | 'khqr_marked_paid';
+export const REVIEW_FLAGS: readonly ReviewFlag[] = ['prices_changed', 'discount_over_limit', 'not_enough_cash', 'renumbered', 'khqr_marked_paid'];
 
 /** What the register sends to complete a cash sale. */
 export interface NewSale {
@@ -93,12 +94,16 @@ export interface SaleRecord {
   tax: number;
   lines: SaleLineRecord[];
   payment: {
-    method: 'cash';
+    method: 'cash' | 'khqr';
+    /** Cash: what the customer gave. KHQR: the amount paid, in the sale's currency. */
     receivedUsd: number;
     receivedKhr: number;
     changeMode: ChangeMode;
     changeUsd: number;
     changeKhr: number;
+    /** KHQR only: the payment reference, and the reason if it was marked paid by hand. */
+    reference: string | null;
+    manualReason: string | null;
   };
   void: { reason: string; staffName: string; at: string } | null;
   refunds: { id: string; reason: string; staffName: string; at: string; amount: number }[];
@@ -207,6 +212,8 @@ export function pendingSaleRecord(
       changeMode: sale.payment.changeMode,
       changeUsd: priced.change.usd,
       changeKhr: priced.change.khr,
+      reference: null,
+      manualReason: null,
     },
     void: null,
     refunds: [],
@@ -246,4 +253,51 @@ export function refundAmount(final: number, quantityTotal: number, alreadyRefund
 /** Receipt number such as A-000123. */
 export function receiptNumber(registerCode: string, number: number): string {
   return `${registerCode}-${String(number).padStart(6, '0')}`;
+}
+
+/** "A-000123" -> 123 */
+export function receiptNumberOf(receiptNo: string): number {
+  return Number(receiptNo.split('-').at(-1));
+}
+
+// ---- KHQR (FR-17, FR-18, KH-03, KH-04) ----
+
+/** A KHQR sale before payment: the order, checked by the server. The receipt number comes when it is paid. */
+export type NewKhqrSale = Omit<NewSale, 'number' | 'payment' | 'offline' | 'createdAt'>;
+
+export type KhqrStatus = 'pending' | 'paid' | 'cancelled' | 'expired';
+
+export interface KhqrRequest {
+  id: string;
+  /** Matches the payment to its sale (KH-04). Printed on the receipt. */
+  reference: string;
+  /** The KHQR text the QR code is drawn from. The amount is inside it (KH-03). */
+  qr: string;
+  amount: number;
+  currency: Currency;
+  expiresAt: string;
+  status: KhqrStatus;
+  /** Set once paid. */
+  sale: SaleRecord | null;
+  /** True with the test provider: nobody can really pay. */
+  test: boolean;
+}
+
+/**
+ * Money that arrived but cannot go to a sale (KH-04), so it should be given back:
+ * - extra_payment: the QR was paid a second time.
+ * - late_payment: paid after the cashier cancelled it, or after it expired.
+ * - wrong_amount: the amount paid is not the amount asked for.
+ */
+export type KhqrProblemKind = 'extra_payment' | 'late_payment' | 'wrong_amount';
+
+export interface KhqrProblem {
+  id: string;
+  kind: KhqrProblemKind;
+  reference: string;
+  amount: number;
+  currency: Currency;
+  transactionId: string;
+  at: string;
+  refunded: { staffName: string; reason: string; at: string } | null;
 }

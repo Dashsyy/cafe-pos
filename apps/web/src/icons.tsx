@@ -33,3 +33,22 @@ export function WaitingIcon() {
     </svg>
   );
 }
+
+/** Not paid: a circle with a cross. Always next to the words "Not paid". */
+export function NotPaidIcon() {
+  return (
+    <svg {...base}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" />
+    </svg>
+  );
+}
+
+/** Paid: a tick. */
+export function PaidIcon() {
+  return (
+    <svg {...base}>
+      <path d="M4 12.5l5 5L20 6.5" />
+    </svg>
+  );
+}

@@ -2,6 +2,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from './app.js';
 import { openDb, type Db } from './db.js';
 import { MemoryMessageSender } from './messages.js';
+import { FakeKhqrProvider } from './khqr/fake.js';
 import { REGISTER_COOKIE } from './auth.js';
 
 export interface TestApp {
@@ -10,14 +11,16 @@ export interface TestApp {
   messages: MemoryMessageSender;
   /** Moves the test clock forward. */
   advance(ms: number): void;
+  khqr: FakeKhqrProvider;
 }
 
 export async function startTestApp(): Promise<TestApp> {
   const db = await openDb();
   const messages = new MemoryMessageSender();
   let offset = 0;
-  const app = await buildApp({ db, messages, now: () => new Date(Date.now() + offset) });
-  return { app, db, messages, advance: (ms) => (offset += ms) };
+  const khqr = new FakeKhqrProvider();
+  const app = await buildApp({ db, messages, now: () => new Date(Date.now() + offset), khqr });
+  return { app, db, messages, advance: (ms) => (offset += ms), khqr };
 }
 
 export function cookieOf(response: LightMyRequestResponse): string {

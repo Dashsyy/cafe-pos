@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatMoney, money, type ApiErrorCode, type ReviewFlag, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
+import { formatMoney, money, type ApiErrorCode, type KhqrProblem, type ReviewFlag, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
 import { api, ApiError } from '../api.js';
 import { useConnection } from '../connection.js';
 import { WaitingIcon } from '../icons.js';
@@ -70,6 +70,7 @@ export function SalesScreen({ role, shopId }: { role: Role; shopId: string }) {
           ))}
         </ul>
       )}
+      {role === 'owner' && online && <KhqrProblems />}
       {sales?.length === 0 && waitingList.length === 0 && (
         <p>
           <T k="noSales" />
@@ -163,7 +164,7 @@ function Review({ sale, role, onChecked }: { sale: SaleRecord; role: Role; onChe
   return (
     <div className="review" data-testid="review">
       <h2>
-        <span aria-hidden="true">{checked ? '✓' : '!'}</span> <T k={checked ? 'sentLater' : 'needsReview'} inline />
+        <span aria-hidden="true">{checked ? '✓' : '!'}</span> <T k={checked && sale.offline ? 'sentLater' : 'needsReview'} inline />
       </h2>
       <ul>
         {sale.review.flags.map((f: ReviewFlag) => (
@@ -171,6 +172,11 @@ function Review({ sale, role, onChecked }: { sale: SaleRecord; role: Role; onChe
             <Bilingual km={text[`flag_${f}`].km} en={text[`flag_${f}`].en} />
           </li>
         ))}
+        {sale.payment.manualReason && (
+          <li>
+            <T k="markedPaidByHand" inline />: {sale.payment.manualReason}
+          </li>
+        )}
       </ul>
       {checked ? (
         <p>
@@ -285,5 +291,82 @@ function Corrections({ sale, onDone }: { sale: SaleRecord; onDone: (s: SaleRecor
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * KH-04: KHQR money that came in but belongs to no sale (paid twice, paid late, or the wrong amount).
+ * The owner gives it back through the bank, then marks it here with how. Shown only when there is any.
+ */
+function KhqrProblems() {
+  const [list, setList] = useState<KhqrProblem[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [how, setHow] = useState('');
+  const { busy, error, run } = useAction();
+  async function reload() {
+    setList(await api<KhqrProblem[]>('GET', '/api/khqr/problems'));
+  }
+  useEffect(() => {
+    void run(reload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (list.length === 0) return <ErrorMessage error={error} />;
+  return (
+    <div className="review" data-testid="khqr-problems">
+      <h2>
+        <span aria-hidden="true">!</span> <T k="khqrProblems" inline />
+      </h2>
+      <ul className="khqr-problems">
+        {list.map((p) => (
+          <li key={p.id}>
+            <div className="khqr-problem-row">
+              <span className="sale-total">{formatMoney(money(p.currency, p.amount))}</span>
+              <T k={`problem_${p.kind}`} inline />
+              <span>
+                <T k="reference" inline /> {p.reference}
+              </span>
+              <span>{receiptDate(p.at)}</span>
+            </div>
+            {p.refunded ? (
+              <p>
+                ✓ <T k="refundedBy" inline /> {p.refunded.staffName}, {receiptDate(p.refunded.at)}: {p.refunded.reason}
+              </p>
+            ) : open === p.id ? (
+              <form
+                className="form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!how.trim()) return;
+                  void run(async () => {
+                    await api('POST', `/api/khqr/problems/${p.id}/refunded`, { reason: how.trim() });
+                    setOpen(null);
+                    setHow('');
+                    await reload();
+                  });
+                }}
+              >
+                <label className="field">
+                  <T k="howGivenBack" />
+                  <input value={how} maxLength={200} autoFocus onChange={(e) => setHow(e.target.value)} />
+                </label>
+                <div className="form-actions">
+                  <button className="btn btn-main" disabled={busy || !how.trim()}>
+                    <T k="markRefunded" />
+                  </button>
+                  <button type="button" className="btn btn-plain" onClick={() => setOpen(null)}>
+                    <T k="cancel" />
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button className="btn btn-quiet-light" onClick={() => setOpen(p.id)}>
+                <T k="markRefunded" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ErrorMessage error={error} />
+    </div>
   );
 }

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { encode } from 'uqr';
 import {
   forgetLocalScreen,
   openCustomerWindow,
@@ -9,20 +8,8 @@ import {
   useCustomerScreen,
 } from '../customerScreen.js';
 import { ErrorMessage, T } from '../i18n.js';
+import { Qr } from './Qr.js';
 import { useAction } from './forms.js';
-
-/** A QR code drawn as squares. Black on white, so phone cameras read it. */
-function Qr({ text, label }: { text: string; label: string }) {
-  const { data, size } = encode(text, { border: 2 });
-  const cells: string[] = [];
-  data.forEach((row, y) => row.forEach((on, x) => on && cells.push(`M${x} ${y}h1v1h-1z`)));
-  return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
-      <rect width={size} height={size} fill="#ffffff" />
-      <path d={cells.join('')} fill="#000000" />
-    </svg>
-  );
-}
 
 /** FR-22 and FR-29: buttons in the register's top bar. */
 export function CustomerButtons() {

@@ -389,6 +389,66 @@ const migrations: { id: string; sql: string }[] = [
       create index customer_displays_register on customer_displays(register_id) where revoked_at is null;
     `,
   },
+  {
+    // FR-17, FR-18, KH-03, KH-04: KHQR payments.
+    id: '007_khqr',
+    sql: `
+      -- A QR code shown for one order. Never changed: what happens to it is added as events below.
+      create table khqr_requests (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        register_id uuid not null references registers(id),
+        staff_id uuid not null references staff(id),
+        -- The order as checked by the server; it becomes the sale when the payment arrives.
+        sale jsonb not null,
+        amount int not null check (amount > 0),
+        currency text not null check (currency in ('USD', 'KHR')),
+        reference text not null unique,
+        provider text not null,
+        provider_ref text not null unique,
+        qr text not null,
+        expires_at timestamptz not null,
+        created_at timestamptz not null default now()
+      );
+      -- What happened to a QR: paid, cancelled, money to give back, given back.
+      -- A payment message received twice has no extra effect: transaction ids are unique.
+      create table khqr_events (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        request_id uuid not null references khqr_requests(id) on delete cascade,
+        kind text not null check (kind in ('paid', 'cancelled', 'extra_payment', 'late_payment', 'wrong_amount', 'refunded')),
+        transaction_id text unique,
+        amount int,
+        refund_of uuid references khqr_events(id),
+        staff_id uuid references staff(id),
+        staff_name text,
+        reason text,
+        created_at timestamptz not null default now()
+      );
+      create index khqr_events_request on khqr_events(request_id);
+      create unique index khqr_one_refund on khqr_events(refund_of) where refund_of is not null;
+
+      -- One sale per QR, at most.
+      alter table sales add column khqr_request_id uuid unique references khqr_requests(id);
+      alter table payments drop constraint payments_method_check;
+      alter table payments add constraint payments_method_check check (method in ('cash', 'khqr'));
+      alter table payments add column khqr_request_id uuid references khqr_requests(id);
+      alter table payments add column reference text;
+      alter table payments add column transaction_id text;
+      -- FR-18: why a cashier marked it paid without the provider's confirmation.
+      alter table payments add column manual_reason text;
+
+      alter table khqr_requests enable row level security;
+      alter table khqr_events enable row level security;
+      create policy shop_isolation on khqr_requests
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on khqr_events
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      grant select, insert on khqr_requests, khqr_events to cafe_app;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

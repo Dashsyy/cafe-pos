@@ -176,6 +176,44 @@ export const text = {
     km: 'លេខវិក្កយបត្រត្រូវបានប្រើរួចហើយ ដូច្នេះការលក់នេះបានលេខថ្មី',
     en: 'The receipt number was already used, so this sale got a new number.',
   },
+  flag_khqr_marked_paid: {
+    km: 'ការបង់ KHQR ត្រូវបានសម្គាល់ថាបានបង់ដោយដៃ ដោយគ្មានការបញ្ជាក់ពីធនាគារ',
+    en: 'This KHQR payment was marked paid by hand, without the bank confirming it.',
+  },
+  showKhqr: { km: 'បង្ហាញ KHQR', en: 'Show KHQR' },
+  khqrTitle: { km: 'បង់ប្រាក់ដោយ KHQR', en: 'Pay by KHQR' },
+  khqrScan: { km: 'សូមឱ្យអតិថិជនស្កេនកូដនេះ', en: 'Ask the customer to scan this code.' },
+  notPaid: { km: 'មិនទាន់បង់', en: 'Not paid' },
+  paid: { km: 'បានបង់', en: 'Paid' },
+  khqrWaiting: { km: 'កំពុងរង់ចាំការបញ្ជាក់ពីធនាគារ…', en: 'Waiting for the bank to confirm…' },
+  khqrExpiresIn: { km: 'កូដផុតកំណត់ក្នុង', en: 'Code expires in' },
+  khqrExpired: { km: 'កូដនេះផុតកំណត់ហើយ', en: 'This code has expired.' },
+  khqrCancelled: { km: 'បានបោះបង់ KHQR', en: 'KHQR cancelled' },
+  khqrOffline: { km: 'KHQR ត្រូវការអ៊ីនធឺណិត។ សូមទទួលសាច់ប្រាក់', en: 'KHQR needs the internet. Take cash instead.' },
+  checkAgain: { km: 'ពិនិត្យម្តងទៀត', en: 'Check again' },
+  cancelKhqr: { km: 'បោះបង់', en: 'Cancel' },
+  markPaid: { km: 'សម្គាល់ថាបានបង់', en: 'Mark paid' },
+  markPaidHelp: {
+    km: 'ប្រើតែពេលអ្នកបានឃើញការបង់ប្រាក់ក្នុងកម្មវិធីធនាគារ ប៉ុន្តែប្រព័ន្ធមិនបានទទួលការបញ្ជាក់។ វានឹងត្រូវបានកត់ត្រា ហើយម្ចាស់ហាងនឹងពិនិត្យ។',
+    en: 'Only when you have seen the payment in the bank app but no confirmation came. It is logged and the owner will check it.',
+  },
+  markPaidReason: { km: 'មូលហេតុ (ឧ. បានឃើញការបង់ក្នុងកម្មវិធី ABA)', en: 'Reason (for example: saw the payment in the ABA app)' },
+  testPay: { km: 'សាកល្បង៖ ធ្វើពុតថាអតិថិជនបានបង់', en: 'Test: pretend the customer paid' },
+  khqrTestNote: {
+    km: 'នេះជាធនាគារសាកល្បង។ គ្មាននរណាម្នាក់អាចបង់ពិតប្រាកដបានទេ។',
+    en: 'This is a test bank. Nobody can really pay this code.',
+  },
+  reference: { km: 'លេខយោង', en: 'Reference' },
+  paidByKhqr: { km: 'បង់ដោយ KHQR', en: 'Paid by KHQR' },
+  markedPaidByHand: { km: 'សម្គាល់ថាបានបង់ដោយដៃ', en: 'Marked paid by hand' },
+  khqrProblems: { km: 'ប្រាក់ KHQR ដែលត្រូវប្រគល់វិញ', en: 'KHQR money to give back' },
+  khqrProblemsNone: { km: 'គ្មាន', en: 'None' },
+  problem_extra_payment: { km: 'បានបង់ពីរដង', en: 'Paid a second time' },
+  problem_late_payment: { km: 'បង់ក្រោយពេលបោះបង់ ឬផុតកំណត់', en: 'Paid after it was cancelled or expired' },
+  problem_wrong_amount: { km: 'ចំនួនទឹកប្រាក់ខុស', en: 'Wrong amount paid' },
+  markRefunded: { km: 'សម្គាល់ថាបានប្រគល់វិញ', en: 'Mark as given back' },
+  refundedBy: { km: 'បានប្រគល់វិញដោយ', en: 'Given back by' },
+  howGivenBack: { km: 'របៀបប្រគល់វិញ (ឧ. ផ្ទេរតាម ABA)', en: 'How it was given back (for example: ABA transfer)' },
   customerScreen: { km: 'អេក្រង់អតិថិជន', en: 'Customer screen' },
   tablet: { km: 'ថេប្លេត', en: 'Tablet' },
   connecting: { km: 'កំពុងភ្ជាប់ឡើងវិញ…', en: 'Reconnecting…' },
@@ -308,6 +346,12 @@ export function errorText(error: unknown): { km: string; en: string } {
         km: 'គ្មានអ៊ីនធឺណិត ហើយម៉ាស៊ីននេះមិនទាន់ស្គាល់ PIN របស់អ្នក',
         en: 'No internet, and this register does not have your PIN yet. Ask someone already signed in, or connect.',
       };
+    case 'khqr_not_set_up':
+      return { km: 'KHQR មិនទាន់បានរៀបចំសម្រាប់ហាងនេះ', en: 'KHQR is not set up for this shop yet.' };
+    case 'khqr_closed':
+      return { km: 'KHQR នេះត្រូវបានបោះបង់រួចហើយ', en: 'This KHQR was already cancelled.' };
+    case 'already_paid':
+      return { km: 'KHQR នេះបានបង់រួចហើយ', en: 'This KHQR is already paid.' };
     case 'not_logged_in':
     case 'no_staff':
       return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };

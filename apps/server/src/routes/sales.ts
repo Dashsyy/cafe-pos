@@ -76,7 +76,7 @@ const lineSchema = {
   },
 } as const;
 
-const newSaleSchema = {
+export const newSaleSchema = {
   type: 'object',
   required: ['id', 'number', 'staffId', 'createdAt', 'offline', 'settings', 'lines', 'saleDiscount', 'expectedTotal', 'payment'],
   properties: {
@@ -149,7 +149,7 @@ function cleanReason(reason: string): string {
 }
 
 /** Only one void or refund at a time for the same sale. */
-async function lockSale(tx: Queryable, saleId: string) {
+export async function lockSale(tx: Queryable, saleId: string) {
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [saleId]);
 }
 
@@ -205,6 +205,9 @@ export async function loadSale(tx: Queryable, shopId: string, saleId: string): P
     [saleId],
   );
   const [payment] = await tx.query<{
+    method: 'cash' | 'khqr';
+    reference: string | null;
+    manual_reason: string | null;
     received_usd: number;
     received_khr: number;
     change_mode: ChangeMode;
@@ -262,12 +265,14 @@ export async function loadSale(tx: Queryable, shopId: string, saleId: string): P
       refundedQuantity: l.refunded,
     })),
     payment: {
-      method: 'cash',
+      method: payment!.method,
       receivedUsd: payment!.received_usd,
       receivedKhr: payment!.received_khr,
       changeMode: payment!.change_mode,
       changeUsd: payment!.change_usd,
       changeKhr: payment!.change_khr,
+      reference: payment!.reference,
+      manualReason: payment!.manual_reason,
     },
     void: voided ? { reason: voided.reason, staffName: voided.staff_name, at: new Date(voided.created_at).toISOString() } : null,
     refunds: refunds.map((r) => ({
@@ -282,6 +287,222 @@ export async function loadSale(tx: Queryable, shopId: string, saleId: string): P
 }
 
 /** FR-15, FR-16, FR-20: completing cash sales, looking them up, voids and refunds. */
+export interface InsertSaleOptions {
+  shopId: string;
+  registerId: string;
+  at: Date;
+  body: NewSale;
+  /**
+   * Keep the sale as the customer paid it, and flag anything odd for the owner, instead of refusing it.
+   * For offline sales (NFR-04) and for KHQR payments that already arrived (FR-17).
+   */
+  lenient: boolean;
+  /** The server picks the next receipt number (KHQR: the number is only known once the payment arrives). */
+  assignNumber?: boolean;
+  khqr?: { requestId: string; reference: string; transactionId: string | null; manualReason: string | null };
+}
+
+/** Saves a completed sale with its lines and payment. Call inside withShop. */
+/** Works a sale out again from the server's own menu and settings, and lists what needs the owner's look. */
+export async function checkSale(
+  tx: Queryable,
+  { shopId, body, lenient, khqr }: Pick<InsertSaleOptions, 'shopId' | 'body' | 'lenient' | 'khqr'>,
+) {
+  const [shop] = await tx.query<{
+    currency: 'USD' | 'KHR';
+    khr_per_usd: number;
+    vat: 'off' | 'included10';
+    tin: string;
+    cashier_max_discount_percent: number;
+  }>('select currency, khr_per_usd, vat, tin, cashier_max_discount_percent from shops where id = $1', [shopId]);
+  // Staff who were turned off since an offline sale still made it.
+  const [staff] = await tx.query<{ id: string; name: string; role: Role }>(
+    'select id, name, role from staff where id = $1 and shop_id = $2',
+    [body.staffId, shopId],
+  );
+  if (!staff) throw new ApiError(400, { error: 'invalid_input' });
+
+  const flags: ReviewFlag[] = [];
+  // FR-18: marked paid by hand, without the provider's confirmation. The owner should look.
+  if (khqr?.manualReason) flags.push('khqr_marked_paid');
+  const shopSettings: SaleSettings = { currency: shop!.currency, khrPerUsd: shop!.khr_per_usd, vat: shop!.vat };
+  // The server works the sale out again from its own menu prices.
+  const menuCart = cartFromMenu(await loadProducts(tx, shopId), body);
+  const menuMatches = menuCart !== null && cartTotals(menuCart, shop!.currency, shop!.vat).total === body.expectedTotal;
+
+  let cart: Cart;
+  let settings: SaleSettings;
+  if (!lenient) {
+    if (!menuCart || !menuMatches) throw new ApiError(409, { error: 'menu_changed' });
+    cart = menuCart;
+    settings = shopSettings;
+  } else {
+    // Keep the sale as the customer paid it, and flag it if the menu or settings had changed.
+    if (body.settings.currency !== shop!.currency) throw new ApiError(400, { error: 'invalid_input' });
+    cart = cartFromDevice(body);
+    settings = body.settings;
+    if (cartTotals(cart, settings.currency, settings.vat).total !== body.expectedTotal) {
+      throw new ApiError(400, { error: 'invalid_input' });
+    }
+    if (!menuMatches || settings.vat !== shopSettings.vat || settings.khrPerUsd !== shopSettings.khrPerUsd) {
+      flags.push('prices_changed');
+    }
+  }
+
+  const priced = priceSale(cart, settings, body.payment);
+  const { totals } = priced;
+  if (discountsOverLimit(cart, totals, staff.role, shop!.cashier_max_discount_percent).length > 0) {
+    if (!lenient) throw new ApiError(403, { error: 'discount_over_limit' });
+    flags.push('discount_over_limit');
+  }
+  if (!priced.enough) {
+    if (!lenient) throw new ApiError(400, { error: 'not_enough_cash' });
+    flags.push('not_enough_cash');
+  }
+
+  return { shop: shop!, staff, flags, menuCart, cart, settings, priced, totals };
+}
+
+export async function insertSale(
+  tx: Queryable,
+  { shopId, registerId, at, body, lenient, assignNumber = false, khqr }: InsertSaleOptions,
+): Promise<{ sale: SaleRecord; created: boolean }> {
+  const { shop, staff, flags, menuCart, cart, settings, priced, totals } = await checkSale(tx, { shopId, body, lenient, khqr });
+  const [register] = await tx.query<{ code: string; next_number: number }>(
+    'select code, next_number from registers where id = $1',
+    [registerId],
+  );
+  let number = body.number;
+  const [taken] = assignNumber ? [true] : await tx.query('select 1 from sales where register_id = $1 and number = $2', [registerId, number]);
+  if (taken) {
+    const [max] = await tx.query<{ n: number }>('select coalesce(max(number), 0)::int + 1 as n from sales where register_id = $1', [
+      registerId,
+    ]);
+    const free = Math.max(max!.n, register!.next_number);
+    if (!lenient) throw new ApiError(409, { error: 'number_taken', nextNumber: free });
+    number = free;
+    // An offline receipt already printed with the old number; the sale is kept under the next free one.
+    if (!assignNumber) flags.push('renumbered');
+  }
+  const receiptNo = receiptNumber(register!.code, number);
+  await tx.query('update registers set next_number = greatest(next_number, $2) where id = $1', [registerId, number + 1]);
+
+  // An offline sale keeps the time it was made, but never a time in the future.
+  const deviceTime = new Date(body.createdAt);
+  const createdAt = body.offline && deviceTime.getTime() < at.getTime() ? deviceTime : at;
+
+  const sd = cart.saleDiscount;
+  await tx.query(
+    `insert into sales (id, shop_id, register_id, number, receipt_no, staff_id, staff_name, currency, khr_per_usd, vat, tin,
+       subtotal, line_discounts, sale_discount, sale_discount_kind, sale_discount_value, sale_discount_reason, total, tax,
+       created_at, received_at, offline, review_flags, khqr_request_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
+    [
+      body.id,
+      shopId,
+      registerId,
+      number,
+      receiptNo,
+      staff.id,
+      staff.name,
+      settings.currency,
+      settings.khrPerUsd,
+      settings.vat,
+      settings.vat === 'included10' ? shop.tin : '',
+      totals.subtotal,
+      totals.lineDiscounts,
+      totals.saleDiscount,
+      sd?.kind ?? null,
+      sd?.value ?? null,
+      sd?.reason.trim() ?? null,
+      totals.total,
+      totals.tax,
+      createdAt,
+      at,
+      body.offline,
+      flags,
+      khqr?.requestId ?? null,
+    ],
+  );
+
+  for (const [i, line] of cart.lines.entries()) {
+    const lt = totals.lines[i]!;
+    await tx.query(
+      `insert into sale_lines (shop_id, sale_id, position, product_id, name_km, name_en, category, options, quantity,
+         unit_price, gross, discount, discount_kind, discount_value, discount_reason, net, final, note)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+      [
+        shopId,
+        body.id,
+        i,
+        // An offline sale may name a product that is gone by now; the line keeps its own name and price.
+        menuCart?.lines[i]?.productId ?? (await productStillThere(tx, line.productId)),
+        line.nameKm,
+        line.nameEn,
+        line.category,
+        JSON.stringify(line.options.map((o) => ({ nameKm: o.nameKm, nameEn: o.nameEn, priceDelta: o.priceDelta }))),
+        line.quantity,
+        lt.unitPrice,
+        lt.gross,
+        lt.discount,
+        line.discount?.kind ?? null,
+        line.discount?.value ?? null,
+        line.discount?.reason.trim() ?? null,
+        lt.net,
+        priced.finals[i]!,
+        line.note.trim(),
+      ],
+    );
+    // NFR-13: every discount records who, when and why.
+    if (line.discount && lt.discount > 0) {
+      await audit(
+        tx,
+        shopId,
+        staff,
+        'discount_given',
+        body.id,
+        { receiptNo, item: line.nameKm || line.nameEn, kind: line.discount.kind, value: line.discount.value, amount: lt.discount },
+        line.discount.reason.trim(),
+      );
+    }
+  }
+  if (sd && totals.saleDiscount > 0) {
+    await audit(
+      tx,
+      shopId,
+      staff,
+      'discount_given',
+      body.id,
+      { receiptNo, item: 'whole sale', kind: sd.kind, value: sd.value, amount: totals.saleDiscount },
+      sd.reason.trim(),
+    );
+  }
+  if (flags.length > 0) {
+    await audit(tx, shopId, staff, 'offline_sale_flagged', body.id, { receiptNo, flags, sentNumber: body.number });
+  }
+
+  await tx.query(
+    `insert into payments (shop_id, sale_id, method, received_usd, received_khr, change_mode, change_usd, change_khr,
+       khqr_request_id, reference, transaction_id, manual_reason)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    [
+      shopId,
+      body.id,
+      khqr ? 'khqr' : 'cash',
+      body.payment.receivedUsd,
+      body.payment.receivedKhr,
+      body.payment.changeMode,
+      priced.change.usd,
+      priced.change.khr,
+      khqr?.requestId ?? null,
+      khqr?.reference ?? null,
+      khqr?.transactionId ?? null,
+      khqr?.manualReason ?? null,
+    ],
+  );
+  return { sale: (await loadSale(tx, shopId, body.id))!, created: true };
+}
+
 export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () => Date }) {
   app.post<{ Body: NewSale }>('/api/sales', { schema: { body: newSaleSchema } }, async (request, reply) => {
     const reg = requireRegister(request);
@@ -301,7 +522,7 @@ export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () 
       // Sent twice (for example after a lost connection): the first one counts, nothing is added.
       const existing = await loadSale(tx, reg.shopId, body.id);
       if (existing) return { sale: existing, created: false };
-      return saveSale(tx);
+      return insertSale(tx, { shopId: reg.shopId, registerId, at, body, lenient: body.offline });
     }).catch(async (e: unknown) => {
       if ((e as { code?: string }).code !== '23505') throw e;
       // Two copies arrived at the same moment and the other one was saved first: return that one.
@@ -311,177 +532,6 @@ export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () 
       return { sale: saved, created: false };
     });
     return reply.code(result.created ? 201 : 200).send(result.sale);
-
-    async function saveSale(tx: Queryable): Promise<{ sale: SaleRecord; created: boolean }> {
-      const [shop] = await tx.query<{
-        currency: 'USD' | 'KHR';
-        khr_per_usd: number;
-        vat: 'off' | 'included10';
-        tin: string;
-        cashier_max_discount_percent: number;
-      }>('select currency, khr_per_usd, vat, tin, cashier_max_discount_percent from shops where id = $1', [reg.shopId]);
-      // Staff who were turned off since an offline sale still made it.
-      const [staff] = await tx.query<{ id: string; name: string; role: Role }>(
-        'select id, name, role from staff where id = $1 and shop_id = $2',
-        [body.staffId, reg.shopId],
-      );
-      if (!staff) throw new ApiError(400, { error: 'invalid_input' });
-
-      const flags: ReviewFlag[] = [];
-      const shopSettings: SaleSettings = { currency: shop!.currency, khrPerUsd: shop!.khr_per_usd, vat: shop!.vat };
-      // The server works the sale out again from its own menu prices.
-      const menuCart = cartFromMenu(await loadProducts(tx, reg.shopId), body);
-      const menuMatches = menuCart !== null && cartTotals(menuCart, shop!.currency, shop!.vat).total === body.expectedTotal;
-
-      let cart: Cart;
-      let settings: SaleSettings;
-      if (!body.offline) {
-        if (!menuCart || !menuMatches) throw new ApiError(409, { error: 'menu_changed' });
-        cart = menuCart;
-        settings = shopSettings;
-      } else {
-        // Keep the sale as the customer paid it, and flag it if the menu or settings had changed.
-        if (body.settings.currency !== shop!.currency) throw new ApiError(400, { error: 'invalid_input' });
-        cart = cartFromDevice(body);
-        settings = body.settings;
-        if (cartTotals(cart, settings.currency, settings.vat).total !== body.expectedTotal) {
-          throw new ApiError(400, { error: 'invalid_input' });
-        }
-        if (!menuMatches || settings.vat !== shopSettings.vat || settings.khrPerUsd !== shopSettings.khrPerUsd) {
-          flags.push('prices_changed');
-        }
-      }
-
-      const priced = priceSale(cart, settings, body.payment);
-      const { totals } = priced;
-      if (discountsOverLimit(cart, totals, staff.role, shop!.cashier_max_discount_percent).length > 0) {
-        if (!body.offline) throw new ApiError(403, { error: 'discount_over_limit' });
-        flags.push('discount_over_limit');
-      }
-      if (!priced.enough) {
-        if (!body.offline) throw new ApiError(400, { error: 'not_enough_cash' });
-        flags.push('not_enough_cash');
-      }
-
-      const [register] = await tx.query<{ code: string; next_number: number }>(
-        'select code, next_number from registers where id = $1',
-        [registerId],
-      );
-      let number = body.number;
-      const [taken] = await tx.query('select 1 from sales where register_id = $1 and number = $2', [registerId, number]);
-      if (taken) {
-        const [max] = await tx.query<{ n: number }>('select coalesce(max(number), 0)::int + 1 as n from sales where register_id = $1', [
-          registerId,
-        ]);
-        const free = Math.max(max!.n, register!.next_number);
-        if (!body.offline) throw new ApiError(409, { error: 'number_taken', nextNumber: free });
-        // The offline receipt already printed; the sale is kept under the next free number.
-        number = free;
-        flags.push('renumbered');
-      }
-      const receiptNo = receiptNumber(register!.code, number);
-      await tx.query('update registers set next_number = greatest(next_number, $2) where id = $1', [registerId, number + 1]);
-
-      // An offline sale keeps the time it was made, but never a time in the future.
-      const deviceTime = new Date(body.createdAt);
-      const createdAt = body.offline && deviceTime.getTime() < at.getTime() ? deviceTime : at;
-
-      const sd = cart.saleDiscount;
-      await tx.query(
-        `insert into sales (id, shop_id, register_id, number, receipt_no, staff_id, staff_name, currency, khr_per_usd, vat, tin,
-           subtotal, line_discounts, sale_discount, sale_discount_kind, sale_discount_value, sale_discount_reason, total, tax,
-           created_at, received_at, offline, review_flags)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
-        [
-          body.id,
-          reg.shopId,
-          registerId,
-          number,
-          receiptNo,
-          staff.id,
-          staff.name,
-          settings.currency,
-          settings.khrPerUsd,
-          settings.vat,
-          settings.vat === 'included10' ? shop!.tin : '',
-          totals.subtotal,
-          totals.lineDiscounts,
-          totals.saleDiscount,
-          sd?.kind ?? null,
-          sd?.value ?? null,
-          sd?.reason.trim() ?? null,
-          totals.total,
-          totals.tax,
-          createdAt,
-          at,
-          body.offline,
-          flags,
-        ],
-      );
-
-      for (const [i, line] of cart.lines.entries()) {
-        const lt = totals.lines[i]!;
-        await tx.query(
-          `insert into sale_lines (shop_id, sale_id, position, product_id, name_km, name_en, category, options, quantity,
-             unit_price, gross, discount, discount_kind, discount_value, discount_reason, net, final, note)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-          [
-            reg.shopId,
-            body.id,
-            i,
-            // An offline sale may name a product that is gone by now; the line keeps its own name and price.
-            menuCart?.lines[i]?.productId ?? (await productStillThere(tx, line.productId)),
-            line.nameKm,
-            line.nameEn,
-            line.category,
-            JSON.stringify(line.options.map((o) => ({ nameKm: o.nameKm, nameEn: o.nameEn, priceDelta: o.priceDelta }))),
-            line.quantity,
-            lt.unitPrice,
-            lt.gross,
-            lt.discount,
-            line.discount?.kind ?? null,
-            line.discount?.value ?? null,
-            line.discount?.reason.trim() ?? null,
-            lt.net,
-            priced.finals[i]!,
-            line.note.trim(),
-          ],
-        );
-        // NFR-13: every discount records who, when and why.
-        if (line.discount && lt.discount > 0) {
-          await audit(
-            tx,
-            reg.shopId,
-            staff,
-            'discount_given',
-            body.id,
-            { receiptNo, item: line.nameKm || line.nameEn, kind: line.discount.kind, value: line.discount.value, amount: lt.discount },
-            line.discount.reason.trim(),
-          );
-        }
-      }
-      if (sd && totals.saleDiscount > 0) {
-        await audit(
-          tx,
-          reg.shopId,
-          staff,
-          'discount_given',
-          body.id,
-          { receiptNo, item: 'whole sale', kind: sd.kind, value: sd.value, amount: totals.saleDiscount },
-          sd.reason.trim(),
-        );
-      }
-      if (flags.length > 0) {
-        await audit(tx, reg.shopId, staff, 'offline_sale_flagged', body.id, { receiptNo, flags, sentNumber: body.number });
-      }
-
-      await tx.query(
-        `insert into payments (shop_id, sale_id, method, received_usd, received_khr, change_mode, change_usd, change_khr)
-         values ($1, $2, 'cash', $3, $4, $5, $6, $7)`,
-        [reg.shopId, body.id, body.payment.receivedUsd, body.payment.receivedKhr, body.payment.changeMode, priced.change.usd, priced.change.khr],
-      );
-      return { sale: (await loadSale(tx, reg.shopId, body.id))!, created: true };
-    }
   });
 
   // NFR-04: an owner marks a flagged offline sale as checked. The sale itself stays as it was.

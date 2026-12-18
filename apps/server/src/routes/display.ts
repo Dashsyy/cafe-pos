@@ -74,9 +74,20 @@ const amount = { type: 'integer', minimum: -MAX_PRICE * MAX_QUANTITY * 200, maxi
 const viewSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['stage', 'shopName', 'currency', 'khrPerUsd', 'vat', 'lines', 'subtotal', 'discount', 'tax', 'total', 'payment'],
+  required: ['stage', 'shopName', 'currency', 'khrPerUsd', 'vat', 'lines', 'subtotal', 'discount', 'tax', 'total', 'payment', 'khqr'],
   properties: {
-    stage: { type: 'string', enum: ['idle', 'order', 'paying', 'thanks'] },
+    stage: { type: 'string', enum: ['idle', 'order', 'paying', 'khqr', 'thanks'] },
+    // FR-24: the code the customer scans. Only the code and its amount: no reference or staff.
+    khqr: {
+      type: ['object', 'null'],
+      additionalProperties: false,
+      required: ['qr', 'amount', 'currency'],
+      properties: {
+        qr: { type: 'string', minLength: 1, maxLength: 512 },
+        amount,
+        currency: { type: 'string', enum: ['USD', 'KHR'] },
+      },
+    },
     shopName: name,
     currency: { type: 'string', enum: ['USD', 'KHR'] },
     khrPerUsd: { type: 'integer', minimum: 1, maximum: 100000 },

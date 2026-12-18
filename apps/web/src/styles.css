@@ -1310,3 +1310,140 @@ input:focus-visible {
   background: var(--quiet-bg);
   color: var(--panel-text);
 }
+
+/* KHQR (FR-17, FR-18). */
+.pay-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pay-buttons > :only-child {
+  grid-column: 1 / -1;
+}
+.khqr-offline-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--offline-bg);
+  color: var(--offline-text);
+  font-weight: 600;
+}
+.khqr-dialog {
+  width: min(760px, 100%);
+  max-height: 94vh;
+  overflow-y: auto;
+  background: var(--page-bg);
+  color: var(--page-text);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.khqr-dialog h2 {
+  margin: 0;
+}
+.khqr-body {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.khqr-code {
+  background: #ffffff;
+  padding: 8px;
+  border: 2px solid var(--page-text);
+}
+.khqr-qr {
+  width: 280px;
+  height: 280px;
+  display: block;
+}
+/* An expired code is crossed out so nobody scans it. */
+.khqr-code-expired {
+  opacity: 0.25;
+}
+.khqr-info {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.khqr-info p {
+  margin: 0;
+}
+.khqr-amount {
+  font-size: 2.5rem;
+  font-weight: 600;
+}
+.khqr-test {
+  padding: 8px 12px;
+  border: 2px dashed currentColor;
+}
+.khqr-mark p {
+  margin: 0;
+}
+.khqr-test-pay {
+  align-self: flex-start;
+  text-decoration: underline;
+}
+.badge {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  font-weight: 600;
+  font-size: 1.25rem;
+}
+/* Red is only ever used for "Not paid". */
+.badge-not-paid {
+  background: var(--not-paid-bg);
+  color: #ffffff;
+}
+.badge-paid {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  align-self: center;
+}
+.cs-khqr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--page-bg);
+  color: var(--page-text);
+}
+.cs-khqr-qr {
+  width: min(320px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  border: 8px solid #ffffff;
+}
+.cs-khqr-scan {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-align: center;
+}
+.cs-khqr .badge {
+  align-self: center;
+}
+.khqr-problems {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.khqr-problem-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}

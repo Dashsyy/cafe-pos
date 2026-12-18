@@ -8,7 +8,7 @@ import type { Category } from './products.js';
  * It is made only from this type, which has no place for staff names, notes, discount reasons,
  * cost prices or sales totals, so they can never reach the customer.
  */
-export type CustomerStage = 'idle' | 'order' | 'paying' | 'thanks';
+export type CustomerStage = 'idle' | 'order' | 'paying' | 'khqr' | 'thanks';
 
 export interface CustomerLine {
   category: Category;
@@ -38,6 +38,8 @@ export interface CustomerView {
   total: number;
   /** While paying in cash, and on the thank-you screen. */
   payment: { receivedUsd: number; receivedKhr: number; enough: boolean; short: number; changeUsd: number; changeKhr: number } | null;
+  /** FR-24: the KHQR code to scan, for the exact amount. */
+  khqr: { qr: string; amount: number; currency: Currency } | null;
 }
 
 export interface CustomerShop {
@@ -60,6 +62,7 @@ export function idleView(shop: CustomerShop): CustomerView {
     tax: 0,
     total: 0,
     payment: null,
+    khqr: null,
   };
 }
 

@@ -63,6 +63,9 @@ export type ApiErrorCode =
   | 'has_refunds'
   | 'too_much_refund'
   | 'staff_changed'
+  | 'khqr_not_set_up'
+  | 'khqr_closed'
+  | 'already_paid'
   // These two come from the register itself, not the server.
   | 'sales_waiting'
   | 'offline_pin_unknown';

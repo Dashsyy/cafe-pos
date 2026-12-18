@@ -112,22 +112,37 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
         </div>
       )}
       <hr />
-      <div className="r-row">
-        <L k="cashReceived" />
-        <span>
-          {[p.receivedUsd > 0 && formatMoney(money('USD', p.receivedUsd)), p.receivedKhr > 0 && formatMoney(money('KHR', p.receivedKhr))]
-            .filter(Boolean)
-            .join(' + ')}
-        </span>
-      </div>
-      <div className="r-row">
-        <L k="change" />
-        <span>
-          {[p.changeUsd > 0 && formatMoney(money('USD', p.changeUsd)), p.changeKhr > 0 && formatMoney(money('KHR', p.changeKhr))]
-            .filter(Boolean)
-            .join(' + ') || formatMoney(money(sale.currency, 0))}
-        </span>
-      </div>
+      {p.method === 'khqr' ? (
+        <>
+          <div className="r-row">
+            <L k="paidByKhqr" />
+            <span>{fmt(sale.total, sale)}</span>
+          </div>
+          <div className="r-row r-small">
+            <L k="reference" />
+            <span data-testid="receipt-reference">{p.reference}</span>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="r-row">
+            <L k="cashReceived" />
+            <span>
+              {[p.receivedUsd > 0 && formatMoney(money('USD', p.receivedUsd)), p.receivedKhr > 0 && formatMoney(money('KHR', p.receivedKhr))]
+                .filter(Boolean)
+                .join(' + ')}
+            </span>
+          </div>
+          <div className="r-row">
+            <L k="change" />
+            <span>
+              {[p.changeUsd > 0 && formatMoney(money('USD', p.changeUsd)), p.changeKhr > 0 && formatMoney(money('KHR', p.changeKhr))]
+                .filter(Boolean)
+                .join(' + ') || formatMoney(money(sale.currency, 0))}
+            </span>
+          </div>
+        </>
+      )}
       {sale.refunds.map((r) => (
         <div key={r.id} className="r-row r-small">
           <span>

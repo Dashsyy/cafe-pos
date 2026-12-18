@@ -28,6 +28,9 @@ import {
   pendingSaleRecord,
   customerView,
   type ChangeMode,
+  type KhqrRequest,
+  type NewKhqrSale,
+  receiptNumberOf,
 } from '@cafe-pos/shared';
 import { showOnCustomerScreen, thankCustomer } from '../customerScreen.js';
 import { api, ApiError } from '../api.js';
@@ -35,6 +38,7 @@ import { connection, useConnection } from '../connection.js';
 import { nextReceiptNumber, setNextReceiptNumber } from '../device.js';
 import { queueSale, savedProducts, saveProducts, sendWaitingSales, staffChangedOffline, waitingSales } from '../offline.js';
 import { CashDialog } from './Cash.js';
+import { KhqrDialog, KhqrOfflineNote, pendingKhqr, setPendingKhqr } from './Khqr.js';
 import { ReceiptDialog } from './Receipt.js';
 import { SavedOnRegister } from './Sales.js';
 import { Bilingual, ErrorMessage, T, khmerNumber } from '../i18n.js';
@@ -72,6 +76,8 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
   const [paying, setPaying] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ sale: SaleRecord; waiting: boolean } | null>(null);
   const cartRef = useRef(cart);
+  const [khqr, setKhqr] = useState<KhqrRequest | null>(null);
+  const [khqrAvailable, setKhqrAvailable] = useState(false);
 
   // The cart is kept on this device, so a reload or a staff switch does not lose it.
   function setCart(next: Cart) {
@@ -107,10 +113,65 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
   // FR-23, FR-24: the customer screen follows the order, and the cash while paying.
   useEffect(() => {
     showOnCustomerScreen(
-      paying ? customerView(cart, customerShop, 'paying', cashReceived ?? { usd: 0, khr: 0, changeMode: 'usd' }) : customerView(cart, customerShop),
+      khqr
+        ? { ...customerView(cart, customerShop, 'khqr'), khqr: { qr: khqr.qr, amount: khqr.amount, currency: khqr.currency } }
+        : paying
+          ? customerView(cart, customerShop, 'paying', cashReceived ?? { usd: 0, khr: 0, changeMode: 'usd' })
+          : customerView(cart, customerShop),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart, paying, cashReceived, shop]);
+  }, [cart, paying, cashReceived, shop, khqr]);
+
+  // FR-17: is KHQR set up? And a code still waiting from before a reload comes back.
+  useEffect(() => {
+    if (!online) return;
+    api<{ available: boolean }>('GET', '/api/khqr/setup')
+      .then((r) => setKhqrAvailable(r.available))
+      .catch(() => {});
+    const id = pendingKhqr(shop.id);
+    if (id && !khqr) {
+      api<KhqrRequest>('GET', `/api/khqr/${id}`)
+        .then((k) => {
+          if (k.status === 'paid' && k.sale) khqrPaid(k.sale);
+          else if (k.status === 'cancelled') setPendingKhqr(shop.id, null);
+          else setKhqr(k);
+        })
+        .catch((e) => {
+          if (e instanceof ApiError && e.status === 404) setPendingKhqr(shop.id, null);
+        });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online, shop.id]);
+
+  /** FR-17: make the KHQR code for this order. The server checks the prices first. */
+  function showKhqr() {
+    void pay.run(async () => {
+      const c = cartRef.current;
+      const order: NewKhqrSale = {
+        id: crypto.randomUUID(),
+        staffId: staff.id,
+        settings: { currency: shop.currency, khrPerUsd: shop.khrPerUsd, vat: shop.vat },
+        lines: c.lines.map(({ key: _key, ...line }) => line),
+        saleDiscount: c.saleDiscount,
+        expectedTotal: cartTotals(c, shop.currency, shop.vat).total,
+      };
+      try {
+        const k = await api<KhqrRequest>('POST', '/api/khqr', order);
+        setPendingKhqr(shop.id, k.id);
+        setKhqr(k);
+      } catch (e) {
+        if (e instanceof ApiError && e.body.error === 'menu_changed') await reloadMenu();
+        throw e;
+      }
+    });
+  }
+
+  function khqrPaid(sale: SaleRecord) {
+    setPendingKhqr(shop.id, null);
+    setKhqr(null);
+    const number = receiptNumberOf(sale.receiptNo);
+    finished(sale, Math.max(number, nextReceiptNumber(shop.id, register.code, register.nextNumber) - 1));
+  }
 
   function finished(sale: SaleRecord, number: number, waiting = false) {
     // FR-25: thank you, with the change, then the idle screen.
@@ -351,16 +412,29 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
               <dd data-testid="total">{money(totals.total)}</dd>
             </div>
           </dl>
-          <button
-            className="btn btn-main btn-big"
-            disabled={cart.lines.length === 0}
-            onClick={() => {
-              pay.setError(null);
-              setPaying(crypto.randomUUID());
-            }}
-          >
-            <T k="payCash" />
-          </button>
+          {!paying && !khqr && <ErrorMessage error={pay.error} />}
+          <div className="pay-buttons">
+            <button
+              className={khqrAvailable ? 'btn btn-quiet btn-big' : 'btn btn-main btn-big'}
+              disabled={cart.lines.length === 0}
+              onClick={() => {
+                pay.setError(null);
+                setPaying(crypto.randomUUID());
+              }}
+            >
+              <T k="payCash" />
+            </button>
+            {khqrAvailable && (
+              <button
+                className="btn btn-main btn-big"
+                disabled={cart.lines.length === 0 || totals.total <= 0 || !online || pay.busy}
+                onClick={showKhqr}
+              >
+                <T k="showKhqr" />
+              </button>
+            )}
+          </div>
+          {khqrAvailable && !online && <KhqrOfflineNote />}
         </div>
       </aside>
 
@@ -376,6 +450,18 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
             setCashReceived(null);
           }}
           onReceived={setCashReceived}
+        />
+      )}
+
+      {khqr && (
+        <KhqrDialog
+          key={khqr.id}
+          request={khqr}
+          onPaid={khqrPaid}
+          onClosed={() => {
+            setPendingKhqr(shop.id, null);
+            setKhqr(null);
+          }}
         />
       )}
 

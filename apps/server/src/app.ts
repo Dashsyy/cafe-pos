@@ -2,11 +2,13 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import { loadRegister } from './auth.js';
 import type { Db } from './db.js';
+import type { KhqrProvider } from './khqr/provider.js';
 import { ApiError } from './errors.js';
 import type { MessageSender } from './messages.js';
 import { migrate } from './migrations.js';
 import { accountRoutes } from './routes/accounts.js';
 import { DisplayHub, displayRoutes } from './routes/display.js';
+import { khqrRoutes } from './routes/khqr.js';
 import { productRoutes } from './routes/products.js';
 import { registerRoutes } from './routes/register.js';
 import { saleRoutes } from './routes/sales.js';
@@ -21,9 +23,11 @@ export interface AppOptions {
   /** The clock. Tests pass their own to move time forward. */
   now?: () => Date;
   logger?: boolean;
+  /** Who makes KHQR codes and confirms payments. Null turns KHQR off. */
+  khqr?: KhqrProvider | null;
 }
 
-export async function buildApp({ db, messages, webDir, now = () => new Date(), logger = false }: AppOptions): Promise<FastifyInstance> {
+export async function buildApp({ db, messages, webDir, now = () => new Date(), logger = false, khqr = null }: AppOptions): Promise<FastifyInstance> {
   await migrate(db);
 
   const app = Fastify({ logger });
@@ -57,6 +61,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   productRoutes(app, { db });
   saleRoutes(app, { db, now });
   displayRoutes(app, { db, now, hub: new DisplayHub() });
+  khqrRoutes(app, { db, now, provider: khqr });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

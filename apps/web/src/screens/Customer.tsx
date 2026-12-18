@@ -4,6 +4,8 @@ import { api, ApiError } from '../api.js';
 import { CHANNEL, type CustomerMessage } from '../customerScreen.js';
 import { Bilingual, ErrorMessage, T } from '../i18n.js';
 import { useAction } from './forms.js';
+import { NotPaidIcon, PaidIcon } from '../icons.js';
+import { Qr } from './Qr.js';
 
 /**
  * FR-22 to FR-25, FR-29: the customer screen. One page, used two ways:
@@ -175,7 +177,7 @@ export function Display({ view, connected }: { view: CustomerView | null; connec
   }, []);
 
   return (
-    <main className={`cs cs-stage-${view?.stage ?? "idle"}`} data-testid="customer-screen" data-stage={view?.stage ?? 'idle'}>
+    <main className={`cs cs-stage-${view?.stage ?? 'idle'}`} data-testid="customer-screen" data-stage={view?.stage ?? 'idle'}>
       {!connected && (
         <p className="cs-connecting" role="status">
           <span aria-hidden="true">…</span> <T k="connecting" inline />
@@ -193,6 +195,10 @@ export function Display({ view, connected }: { view: CustomerView | null; connec
         </section>
       ) : view.stage === 'thanks' ? (
         <section className="cs-thanks" data-testid="customer-thanks">
+          <p className="badge badge-paid">
+            <PaidIcon />
+            <T k="paid" inline />
+          </p>
           <Bilingual km="សូមអរគុណ!" en="Thank you!" />
           {view.payment && (view.payment.changeUsd > 0 || view.payment.changeKhr > 0) && (
             <p className="cs-change">
@@ -252,6 +258,19 @@ function Order({ view }: { view: CustomerView }) {
           <T k="total" />
           <Money v={view} amount={view.total} big />
         </div>
+        {view.stage === 'khqr' && view.khqr && (
+          // FR-24: the customer scans this in their bank app. It stays "Not paid" until the bank confirms.
+          <div className="cs-khqr" data-testid="customer-khqr">
+            <Qr text={view.khqr.qr} label={`KHQR ${formatMoney(money(view.khqr.currency, view.khqr.amount))}`} className="qr cs-khqr-qr" />
+            <p className="cs-khqr-scan">
+              <Bilingual km="ស្កេនដើម្បីបង់ប្រាក់" en="Scan to pay" />
+            </p>
+            <p className="badge badge-not-paid">
+              <NotPaidIcon />
+              <T k="notPaid" inline />
+            </p>
+          </div>
+        )}
         {view.stage === 'paying' && p && (
           <div className="cs-paying" data-testid="customer-paying">
             <div className="cs-row">
