@@ -115,4 +115,52 @@ describe('shop separation', () => {
     );
     await expect(withShop(t.db, a.shopId, (tx) => tx.query('delete from products'))).rejects.toThrow(/permission denied/);
   });
+
+  it("a shop cannot see, void or refund another shop's sales", async () => {
+    const a = await createShop(t, 'Shop A');
+    const b = await createShop(t, 'Shop B');
+    const product = (await t.app.inject({ method: 'POST', url: '/api/products', headers: { cookie: b.cookie }, payload: { ...latte, optionGroups: [] } })).json();
+    const sale = (
+      await t.app.inject({
+        method: 'POST',
+        url: '/api/sales',
+        headers: { cookie: b.cookie },
+        payload: {
+          id: '11111111-1111-4111-8111-111111111111',
+          number: 1,
+          lines: [{ productId: product.id, optionIds: [], quantity: 1, note: 'secret note', discount: null }],
+          saleDiscount: null,
+          expectedTotal: 250,
+          payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
+        },
+      })
+    ).json();
+    const as = (method: 'GET' | 'POST', url: string, payload?: object) =>
+      t.app.inject({ method, url, payload, headers: { cookie: a.cookie } });
+
+    expect((await as('GET', '/api/sales')).json()).toEqual([]);
+    expect((await as('GET', `/api/sales/${sale.id}`)).statusCode).toBe(404);
+    expect((await as('POST', `/api/sales/${sale.id}/void`, { reason: 'x' })).statusCode).toBe(404);
+    expect((await as('POST', `/api/sales/${sale.id}/refunds`, { reason: 'x', lines: [{ saleLineId: sale.lines[0].id, quantity: 1 }] })).statusCode).toBe(404);
+    // Shop A cannot sell shop B's product either.
+    const steal = await as('POST', '/api/sales', {
+      id: '22222222-2222-4222-8222-222222222222',
+      number: 1,
+      lines: [{ productId: product.id, optionIds: [], quantity: 1, note: '', discount: null }],
+      saleDiscount: null,
+      expectedTotal: 250,
+      payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
+    });
+    expect(steal.json()).toEqual({ error: 'menu_changed' });
+    // Re-sending shop B's sale id from shop A does not reveal it.
+    const replay = await as('POST', '/api/sales', {
+      id: sale.id,
+      number: 1,
+      lines: [],
+      saleDiscount: null,
+      expectedTotal: 0,
+      payment: { method: 'cash', receivedUsd: 0, receivedKhr: 0, changeMode: 'usd' },
+    });
+    expect(replay.json()).toEqual({ error: 'empty_sale' });
+  });
 });

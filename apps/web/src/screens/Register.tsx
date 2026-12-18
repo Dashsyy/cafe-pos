@@ -5,11 +5,12 @@ import { ErrorMessage, T, roleText, type TextKey } from '../i18n.js';
 import { useAction } from './forms.js';
 import { MenuScreen } from './Menu.js';
 import { SettingsScreen } from './Settings.js';
+import { SalesScreen } from './Sales.js';
 import { Sell } from './Sell.js';
 import { StaffScreen } from './Staff.js';
 
 type CurrentStaff = NonNullable<RegisterState['currentStaff']>;
-type Page = 'sell' | 'menu' | 'staff' | 'settings';
+type Page = 'sell' | 'sales' | 'menu' | 'staff' | 'settings';
 
 interface Props {
   state: RegisterState & { currentStaff: CurrentStaff };
@@ -23,7 +24,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
   const { busy, error, run } = useAction();
   const me = state.currentStaff;
   const isOwner = me.role === 'owner';
-  const pages: Page[] = isOwner ? ['sell', 'menu', 'staff', 'settings'] : ['sell'];
+  const pages: Page[] = isOwner ? ['sell', 'sales', 'menu', 'staff', 'settings'] : ['sell', 'sales'];
   const refresh = async () => onState(await api<RegisterState>('GET', '/api/register'));
 
   return (
@@ -68,7 +69,8 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       {isOwner && page === 'staff' && <StaffScreen currentStaffId={me.id} onChanged={refresh} />}
       {isOwner && page === 'menu' && <MenuScreen shop={state.shop} />}
       {isOwner && page === 'settings' && <SettingsScreen shop={state.shop} onSaved={refresh} />}
-      {(!isOwner || page === 'sell') && <Sell shop={state.shop} role={me.role} />}
+      {page === 'sales' && <SalesScreen role={me.role} />}
+      {(page === 'sell' || (!isOwner && page !== 'sales')) && <Sell shop={state.shop} role={me.role} register={state.register} />}
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { clearRegisterCookie, requireOwner, startRegisterSession } from '../auth
 import type { Db, Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
 import type { CodePurpose, MessageSender } from '../messages.js';
+import { randomUUID } from 'node:crypto';
 import { hashSecret, hashToken, newCode, verifySecret } from '../security.js';
 import { loadRegisterState } from './register.js';
 
@@ -25,6 +26,8 @@ interface Deps {
 }
 
 const str = { type: 'string', maxLength: 300 } as const;
+/** A random id the device keeps, so the same device stays the same register. */
+const deviceIdSchema = { type: 'string', pattern: '^[A-Za-z0-9-]{8,64}$' } as const;
 
 function invalid(): never {
   throw new ApiError(400, { error: 'invalid_input' });
@@ -157,9 +160,13 @@ export function accountRoutes(app: FastifyInstance, deps: Deps) {
   );
 
   // FR-01: the owner types the emailed code. The device is then logged in as a register.
-  app.post<{ Body: { email: string; code: string } }>(
+  app.post<{ Body: { email: string; code: string; deviceId?: string } }>(
     '/api/signup/verify',
-    { schema: { body: { type: 'object', required: ['email', 'code'], properties: { email: str, code: str } } } },
+    {
+      schema: {
+        body: { type: 'object', required: ['email', 'code'], properties: { email: str, code: str, deviceId: deviceIdSchema } },
+      },
+    },
     async (request, reply) => {
       const account = await findAccount(db, normalizeEmail(request.body.email));
       if (!account || account.verified_at) throw new ApiError(400, { error: 'code_expired' });
@@ -171,8 +178,14 @@ export function accountRoutes(app: FastifyInstance, deps: Deps) {
       });
       if (!ok) throw new ApiError(400, { error: 'code_expired' });
       const shop = await findShopAndOwnerStaff(db, account.id);
-      await startRegisterSession(db, reply, shop!.shop_id, shop!.staff_id);
-      return loadRegisterState(db, shop!.shop_id, shop!.staff_id);
+      const registerId = await startRegisterSession(
+        db,
+        reply,
+        shop!.shop_id,
+        shop!.staff_id,
+        request.body.deviceId ?? randomUUID(),
+      );
+      return loadRegisterState(db, shop!.shop_id, shop!.staff_id, registerId);
     },
   );
 
@@ -193,9 +206,17 @@ export function accountRoutes(app: FastifyInstance, deps: Deps) {
   );
 
   // The owner logs a device in as a register. Staff then switch in with their PIN.
-  app.post<{ Body: { email: string; password: string } }>(
+  app.post<{ Body: { email: string; password: string; deviceId?: string } }>(
     '/api/login',
-    { schema: { body: { type: 'object', required: ['email', 'password'], properties: { email: str, password: str } } } },
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['email', 'password'],
+          properties: { email: str, password: str, deviceId: deviceIdSchema },
+        },
+      },
+    },
     async (request, reply) => {
       const account = await findAccount(db, normalizeEmail(request.body.email));
       if (!account || !(await verifySecret(request.body.password, account.password_hash))) {
@@ -203,8 +224,8 @@ export function accountRoutes(app: FastifyInstance, deps: Deps) {
       }
       if (!account.verified_at) throw new ApiError(403, { error: 'not_verified' });
       const shop = await findShopAndOwnerStaff(db, account.id);
-      await startRegisterSession(db, reply, shop!.shop_id, null);
-      return loadRegisterState(db, shop!.shop_id, null);
+      const registerId = await startRegisterSession(db, reply, shop!.shop_id, null, request.body.deviceId ?? randomUUID());
+      return loadRegisterState(db, shop!.shop_id, null, registerId);
     },
   );
 

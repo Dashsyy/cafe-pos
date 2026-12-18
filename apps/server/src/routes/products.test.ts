@@ -239,7 +239,15 @@ describe('shop settings (KH-01)', () => {
       headers: { cookie: shop.cookie },
       payload: { currency: 'KHR', khrPerUsd: 4000, name: 'New Name' },
     });
-    expect(res.json()).toEqual({ name: 'New Name', currency: 'KHR', khrPerUsd: 4000, vat: 'off', cashierMaxDiscountPercent: 20 });
+    expect(res.json()).toEqual({
+      name: 'New Name',
+      currency: 'KHR',
+      khrPerUsd: 4000,
+      vat: 'off',
+      cashierMaxDiscountPercent: 20,
+      tin: '',
+      receiptEnglish: true,
+    });
 
     const [log] = await withShop(t.db, shop.shopId, (tx) =>
       tx.query<{ action: string; details: object }>(`select action, details from audit_log where action = 'settings_changed'`),

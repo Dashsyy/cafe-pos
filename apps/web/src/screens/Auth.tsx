@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RegisterState } from '@cafe-pos/shared';
 import { api, ApiError } from '../api.js';
+import { deviceId } from '../device.js';
 import { ErrorMessage, InfoMessage, T, type TextKey } from '../i18n.js';
 import { AuthPage, Field, Form, useAction } from './forms.js';
 
@@ -44,7 +45,7 @@ function Login({ go, onLoggedIn, notice }: Omit<Props, 'view'> & { notice?: Text
         onSubmit={() =>
           run(async () => {
             try {
-              onLoggedIn(await api<RegisterState>('POST', '/api/login', { email, password }));
+              onLoggedIn(await api<RegisterState>('POST', '/api/login', { email, password, deviceId: deviceId() }));
             } catch (e) {
               if (e instanceof ApiError && e.body.error === 'not_verified') {
                 await api('POST', '/api/signup/resend', { email }).catch(() => undefined);
@@ -143,7 +144,7 @@ function Verify({ email, go, onLoggedIn }: { email: string } & Omit<Props, 'view
       <p>
         <T k="codeSent" /> <strong>{email}</strong>
       </p>
-      <Form onSubmit={() => run(async () => onLoggedIn(await api<RegisterState>('POST', '/api/signup/verify', { email, code })))}>
+      <Form onSubmit={() => run(async () => onLoggedIn(await api<RegisterState>('POST', '/api/signup/verify', { email, code, deviceId: deviceId() })))}>
         <Field
           label="code"
           inputMode="numeric"

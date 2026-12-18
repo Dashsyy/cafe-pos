@@ -17,8 +17,17 @@ interface Deps {
   now: () => Date;
 }
 
-export async function loadRegisterState(db: Db, shopId: string, currentStaffId: string | null): Promise<RegisterState> {
+export async function loadRegisterState(
+  db: Db,
+  shopId: string,
+  currentStaffId: string | null,
+  registerId: string | null,
+): Promise<RegisterState> {
   return withShop(db, shopId, async (tx) => {
+    const [register] = await tx.query<{ code: string; next_number: number }>(
+      'select code, next_number from registers where id = $1',
+      [registerId],
+    );
     const [shop] = await tx.query<{
       id: string;
       name: string;
@@ -26,7 +35,12 @@ export async function loadRegisterState(db: Db, shopId: string, currentStaffId: 
       khr_per_usd: number;
       vat: 'off' | 'included10';
       cashier_max_discount_percent: number;
-    }>('select id, name, currency, khr_per_usd, vat, cashier_max_discount_percent from shops where id = $1', [shopId]);
+      tin: string;
+      receipt_english: boolean;
+    }>(
+      'select id, name, currency, khr_per_usd, vat, cashier_max_discount_percent, tin, receipt_english from shops where id = $1',
+      [shopId],
+    );
     const staff = await tx.query<{ id: string; name: string; role: Role }>(
       'select id, name, role from staff where shop_id = $1 and active order by name',
       [shopId],
@@ -39,7 +53,10 @@ export async function loadRegisterState(db: Db, shopId: string, currentStaffId: 
         khrPerUsd: shop!.khr_per_usd,
         vat: shop!.vat,
         cashierMaxDiscountPercent: shop!.cashier_max_discount_percent,
+        tin: shop!.tin,
+        receiptEnglish: shop!.receipt_english,
       },
+      register: { code: register?.code ?? '?', nextNumber: register?.next_number ?? 1 },
       staff,
       currentStaff: staff.find((s) => s.id === currentStaffId) ?? null,
     };
@@ -56,7 +73,7 @@ export function registerRoutes(app: FastifyInstance, { db, now }: Deps) {
   // What the register shows: the shop, the staff to pick from, and who is using it.
   app.get('/api/register', async (request) => {
     const reg = requireRegister(request);
-    return loadRegisterState(db, reg.shopId, reg.currentStaff?.id ?? null);
+    return loadRegisterState(db, reg.shopId, reg.currentStaff?.id ?? null, reg.registerId);
   });
 
   // FR-03: a staff member taps their name and types their PIN.
@@ -117,7 +134,7 @@ export function registerRoutes(app: FastifyInstance, { db, now }: Deps) {
             reg.sessionId,
             result.staffId,
           ]);
-          return loadRegisterState(db, reg.shopId, result.staffId);
+          return loadRegisterState(db, reg.shopId, result.staffId, reg.registerId);
       }
     },
   );
@@ -126,6 +143,6 @@ export function registerRoutes(app: FastifyInstance, { db, now }: Deps) {
   app.post('/api/register/lock', async (request) => {
     const reg = requireRegister(request);
     await db.query('update register_sessions set current_staff_id = null where id = $1', [reg.sessionId]);
-    return loadRegisterState(db, reg.shopId, null);
+    return loadRegisterState(db, reg.shopId, null, reg.registerId);
   });
 }

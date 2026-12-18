@@ -23,8 +23,13 @@ import {
   type Product,
   type RegisterState,
   type Role,
+  type SaleRecord,
+  type NewSale,
 } from '@cafe-pos/shared';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
+import { nextReceiptNumber, setNextReceiptNumber } from '../device.js';
+import { CashDialog } from './Cash.js';
+import { ReceiptDialog } from './Receipt.js';
 import { Bilingual, ErrorMessage, T, khmerNumber } from '../i18n.js';
 import { Price } from '../money.js';
 import { useAction } from './forms.js';
@@ -44,7 +49,7 @@ function loadCart(key: string): Cart {
 const nameOf = (x: { nameKm: string; nameEn: string }) => <Bilingual km={x.nameKm || x.nameEn} en={x.nameKm ? x.nameEn : ''} />;
 
 /** FR-10 to FR-13: the cashier screen. Menu on the left, the order on the right. */
-export function Sell({ shop, role }: { shop: Shop; role: Role }) {
+export function Sell({ shop, role, register }: { shop: Shop; role: Role; register: RegisterState['register'] }) {
   const storageKey = `cafe-pos:cart:${shop.id}`;
   const [cart, setCartState] = useState<Cart>(() => loadCart(storageKey));
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -53,6 +58,9 @@ export function Sell({ shop, role }: { shop: Shop; role: Role }) {
   const [openLine, setOpenLine] = useState<string | null>(null);
   const [saleDiscountOpen, setSaleDiscountOpen] = useState(false);
   const { error, run } = useAction();
+  const pay = useAction();
+  const [paying, setPaying] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<SaleRecord | null>(null);
   const cartRef = useRef(cart);
 
   // The cart is kept on this device, so a reload or a staff switch does not lose it.
@@ -63,13 +71,55 @@ export function Sell({ shop, role }: { shop: Shop; role: Role }) {
   }
 
   useEffect(() => {
-    void run(async () => {
-      const list = await api<Product[]>('GET', '/api/products');
-      setProducts(list);
-      setCart(refreshCart(cartRef.current, list));
-    });
+    void run(reloadMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function reloadMenu() {
+    const list = await api<Product[]>('GET', '/api/products');
+    setProducts(list);
+    setCart(refreshCart(cartRef.current, list));
+  }
+
+  /** FR-16: save the sale. The same sale id is used for retries, so it is never saved twice. */
+  function completeSale(saleId: string, payment: Pick<NewSale['payment'], 'receivedUsd' | 'receivedKhr' | 'changeMode'>) {
+    void pay.run(async () => {
+      const c = cartRef.current;
+      let number = nextReceiptNumber(shop.id, register.code, register.nextNumber);
+      const body: Omit<NewSale, 'number'> = {
+        id: saleId,
+        lines: c.lines.map((l) => ({
+          productId: l.productId,
+          optionIds: l.options.map((o) => o.optionId),
+          quantity: l.quantity,
+          note: l.note,
+          discount: l.discount,
+        })),
+        saleDiscount: c.saleDiscount,
+        expectedTotal: cartTotals(c, shop.currency, shop.vat).total,
+        payment: { method: 'cash', ...payment },
+      };
+      let sale: SaleRecord | null = null;
+      for (let attempt = 0; attempt < 3 && !sale; attempt++) {
+        try {
+          sale = await api<SaleRecord>('POST', '/api/sales', { ...body, number });
+        } catch (e) {
+          if (e instanceof ApiError && e.body.error === 'number_taken' && 'nextNumber' in e.body && e.body.nextNumber) {
+            number = e.body.nextNumber;
+            continue;
+          }
+          if (e instanceof ApiError && e.body.error === 'menu_changed') await reloadMenu();
+          throw e;
+        }
+      }
+      if (!sale) throw new ApiError(409, { error: 'number_taken' });
+      setNextReceiptNumber(shop.id, register.code, number + 1);
+      setCart(emptyCart());
+      setOpenLine(null);
+      setPaying(null);
+      setReceipt(sale);
+    });
+  }
 
   const totals = useMemo(() => cartTotals(cart, shop.currency, shop.vat), [cart, shop.currency, shop.vat]);
   const over = new Set(discountsOverLimit(cart, totals, role, shop.cashierMaxDiscountPercent));
@@ -236,11 +286,31 @@ export function Sell({ shop, role }: { shop: Shop; role: Role }) {
               <dd data-testid="total">{money(totals.total)}</dd>
             </div>
           </dl>
-          <p className="pay-next">
-            <T k="paymentNext" />
-          </p>
+          <button
+            className="btn btn-main btn-big"
+            disabled={cart.lines.length === 0}
+            onClick={() => {
+              pay.setError(null);
+              setPaying(crypto.randomUUID());
+            }}
+          >
+            <T k="payCash" />
+          </button>
         </div>
       </aside>
+
+      {paying && (
+        <CashDialog
+          total={totals.total}
+          shop={shop}
+          busy={pay.busy}
+          error={pay.error}
+          onPay={(p) => completeSale(paying, p)}
+          onCancel={() => setPaying(null)}
+        />
+      )}
+
+      {receipt && <ReceiptDialog sale={receipt} closeLabel="newSale" onClose={() => setReceipt(null)} />}
 
       {picking && (
         <OptionPicker

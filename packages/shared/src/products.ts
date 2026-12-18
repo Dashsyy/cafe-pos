@@ -62,4 +62,8 @@ export interface ShopSettings {
   vat: 'off' | 'included10';
   /** FR-12: the biggest discount a cashier may give, in percent. */
   cashierMaxDiscountPercent: number;
+  /** KH-06: tax number printed on receipts when VAT is on. */
+  tin: string;
+  /** KH-06: print English below the Khmer on receipts. */
+  receiptEnglish: boolean;
 }

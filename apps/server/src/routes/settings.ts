@@ -11,9 +11,11 @@ interface Row {
   khr_per_usd: number;
   vat: 'off' | 'included10';
   cashier_max_discount_percent: number;
+  tin: string;
+  receipt_english: boolean;
 }
 
-const COLUMNS = 'name, currency, khr_per_usd, vat, cashier_max_discount_percent';
+const COLUMNS = 'name, currency, khr_per_usd, vat, cashier_max_discount_percent, tin, receipt_english';
 
 function toSettings(r: Row): ShopSettings {
   return {
@@ -22,6 +24,8 @@ function toSettings(r: Row): ShopSettings {
     khrPerUsd: r.khr_per_usd,
     vat: r.vat,
     cashierMaxDiscountPercent: r.cashier_max_discount_percent,
+    tin: r.tin,
+    receiptEnglish: r.receipt_english,
   };
 }
 
@@ -42,6 +46,8 @@ export function settingsRoutes(app: FastifyInstance, { db }: { db: Db }) {
             khrPerUsd: { type: 'integer', minimum: 1, maximum: 100000 },
             vat: { type: 'string', enum: ['off', 'included10'] },
             cashierMaxDiscountPercent: { type: 'integer', minimum: 0, maximum: 100 },
+            tin: { type: 'string', maxLength: 40 },
+            receiptEnglish: { type: 'boolean' },
           },
         },
       },
@@ -69,9 +75,20 @@ export function settingsRoutes(app: FastifyInstance, { db }: { db: Db }) {
               currency = coalesce($3, currency),
               khr_per_usd = coalesce($4, khr_per_usd),
               vat = coalesce($5, vat),
-              cashier_max_discount_percent = coalesce($6, cashier_max_discount_percent)
+              cashier_max_discount_percent = coalesce($6, cashier_max_discount_percent),
+              tin = coalesce($7, tin),
+              receipt_english = coalesce($8, receipt_english)
             where id = $1 returning ${COLUMNS}`,
-          [reg.shopId, name ?? null, body.currency ?? null, body.khrPerUsd ?? null, body.vat ?? null, body.cashierMaxDiscountPercent ?? null],
+          [
+            reg.shopId,
+            name ?? null,
+            body.currency ?? null,
+            body.khrPerUsd ?? null,
+            body.vat ?? null,
+            body.cashierMaxDiscountPercent ?? null,
+            body.tin === undefined ? null : body.tin.trim(),
+            body.receiptEnglish ?? null,
+          ],
         );
         const after = toSettings(afterRow!);
         const changed: Record<string, { from: unknown; to: unknown }> = {};

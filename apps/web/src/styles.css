@@ -819,3 +819,229 @@ input:focus-visible {
     position: static;
   }
 }
+
+/* ---- Cash, receipts and sales (step 5) ---- */
+.btn-big {
+  min-height: 64px;
+  font-size: 1.15rem;
+}
+.cash {
+  width: min(640px, 100%);
+  max-height: 94vh;
+  overflow-y: auto;
+  background: var(--page-bg);
+  color: var(--page-text);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cash-due {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.cash-due-amounts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.cash-due-main {
+  font-size: 2rem;
+  font-weight: 600;
+}
+.cash-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.cash-inputs input {
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 2px solid var(--panel-bg);
+  font: inherit;
+  font-size: 1.4rem;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.change-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.change-choices legend {
+  margin-bottom: 6px;
+}
+.change-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: #ffffff;
+  color: var(--dark-text);
+  border: 2px solid var(--panel-bg);
+}
+.change-option[aria-checked='true'] {
+  background: var(--paid-bg);
+}
+.change-amount {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.receipt-dialog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  max-height: 94vh;
+  overflow-y: auto;
+  background: var(--page-bg);
+  padding: 16px;
+}
+.receipt-preview {
+  background: #ffffff;
+  color: #000000;
+  padding: 8px;
+}
+.receipt-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 220px;
+}
+.corrections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 2px solid var(--panel-bg);
+  padding-top: 10px;
+}
+.corrections h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.refund-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.refund-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.corrections input {
+  min-height: var(--touch);
+  padding: 8px;
+  border: 2px solid var(--panel-bg);
+  font: inherit;
+}
+
+.sale-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 110px 150px 1fr auto 160px;
+  gap: 12px;
+  align-items: center;
+  background: #ffffff;
+  color: var(--dark-text);
+  text-align: left;
+}
+.sale-no {
+  font-weight: 600;
+}
+.sale-total {
+  font-weight: 600;
+  text-align: right;
+}
+
+/* The receipt itself: plain black on white, for thermal printers. */
+.receipt {
+  font-family: 'Kantumruy Pro', sans-serif;
+  color: #000000;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.paper-80 .receipt {
+  width: 72mm;
+}
+.paper-58 .receipt {
+  width: 48mm;
+  font-size: 11px;
+}
+.receipt hr {
+  border: 0;
+  border-top: 1px dashed #000000;
+  margin: 6px 0;
+}
+.r-center {
+  text-align: center;
+}
+.r-shop {
+  font-size: 1.3em;
+  font-weight: 600;
+}
+.r-title {
+  margin: 4px 0;
+  font-weight: 600;
+}
+.r-stamp {
+  border: 2px solid #000000;
+  font-weight: 700;
+  margin: 4px 0;
+}
+.r-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.r-row > span:last-child {
+  text-align: right;
+}
+.r-label,
+.r-km {
+  display: inline;
+}
+.r-en {
+  display: block;
+  font-size: 0.85em;
+}
+.r-label .r-en {
+  display: block;
+}
+.r-small {
+  font-size: 0.9em;
+}
+.r-item {
+  margin-bottom: 4px;
+}
+.r-total {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+
+.print-area {
+  display: none;
+}
+@media print {
+  body > #root {
+    display: none;
+  }
+  .print-area {
+    display: block;
+  }
+  .print-area .receipt {
+    padding: 2mm 3mm;
+  }
+}

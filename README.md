@@ -79,8 +79,18 @@ Server code reads it through `withShop()` in `apps/server/src/db.ts`. Inside it 
 uses row-level security: it shows only that shop's rows, even if a query forgets to filter.
 `apps/server/src/isolation.test.ts` proves this.
 
+## Sales (FR-15, FR-16, FR-20)
+
+- Each device that logs in becomes a register with a code (A, B, ...). Receipt numbers count up
+  per register, such as `A-000123`, so two registers never use the same number.
+- The device makes each sale's id. Sending the same sale twice saves it once.
+- The server works out every sale again from its own menu prices and refuses it if they changed.
+- Saved sales, payments, voids and refunds can be added and read, never changed or deleted.
+- Receipts print through the browser's print window, sized for 58 mm or 80 mm paper.
+  Choose the paper size in the receipt window; each device remembers its choice.
+
 ## Change log (NFR-13)
 
-Price changes, option price changes, new and archived products, and settings changes are saved
+Price changes, option price changes, new and archived products, settings changes, discounts, voids and refunds are saved
 in the `audit_log` table with the staff member's name and the time. The server can add rows and
 read them, but the database refuses to change or delete them.

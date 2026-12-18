@@ -52,7 +52,16 @@ export type ApiErrorCode =
   | 'last_owner'
   | 'currency_locked'
   | 'bad_photo'
-  | 'photo_too_big';
+  | 'photo_too_big'
+  | 'menu_changed'
+  | 'discount_over_limit'
+  | 'not_enough_cash'
+  | 'number_taken'
+  | 'empty_sale'
+  | 'no_register'
+  | 'already_voided'
+  | 'has_refunds'
+  | 'too_much_refund';
 
 export interface ApiErrorBody {
   error: ApiErrorCode;
@@ -60,6 +69,8 @@ export interface ApiErrorBody {
   attemptsLeft?: number;
   /** For pin_locked and too_soon: seconds to wait. */
   retryAfterSeconds?: number;
+  /** For number_taken: the number to use instead. */
+  nextNumber?: number;
 }
 
 export interface StaffMember {
@@ -77,7 +88,11 @@ export interface RegisterState {
     khrPerUsd: number;
     vat: 'off' | 'included10';
     cashierMaxDiscountPercent: number;
+    tin: string;
+    receiptEnglish: boolean;
   };
+  /** This device as a register: its code and its next receipt number. */
+  register: { code: string; nextNumber: number };
   /** Active staff, for the PIN pad. */
   staff: Pick<StaffMember, 'id' | 'name' | 'role'>[];
   currentStaff: Pick<StaffMember, 'id' | 'name' | 'role'> | null;

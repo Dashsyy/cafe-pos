@@ -47,3 +47,32 @@ export async function signUp(page: Page, email: string) {
   await expect(page.getByTestId('current-staff')).toBeVisible();
 }
 
+
+/** Adds a Latte (with Size and Extras) and a Lime juice through the API, then reloads. */
+export async function addSampleMenu(page: Page) {
+  await page.evaluate(async () => {
+    const post = (body: object) =>
+      fetch('/api/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await post({
+      nameKm: 'កាហ្វេឡាតេ',
+      nameEn: 'Latte',
+      category: 'coffee',
+      price: 250,
+      optionGroups: [
+        {
+          nameKm: 'ទំហំ',
+          nameEn: 'Size',
+          kind: 'one',
+          options: [
+            { nameKm: 'តូច', nameEn: 'Small', priceDelta: 0 },
+            { nameKm: 'ធំ', nameEn: 'Large', priceDelta: 50 },
+          ],
+        },
+        { nameKm: 'បន្ថែម', nameEn: 'Extras', kind: 'many', options: [{ nameKm: 'កាហ្វេបន្ថែម', nameEn: 'Extra shot', priceDelta: 50 }] },
+      ],
+    });
+    await post({ nameKm: 'ទឹកក្រូចឆ្មា', nameEn: 'Lime juice', category: 'fruit', price: 150, optionGroups: [] });
+  });
+  await page.reload();
+}
+

@@ -8,6 +8,7 @@ import { migrate } from './migrations.js';
 import { accountRoutes } from './routes/accounts.js';
 import { productRoutes } from './routes/products.js';
 import { registerRoutes } from './routes/register.js';
+import { saleRoutes } from './routes/sales.js';
 import { settingsRoutes } from './routes/settings.js';
 import { staffRoutes } from './routes/staff.js';
 
@@ -53,6 +54,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   staffRoutes(app, { db, now });
   settingsRoutes(app, { db });
   productRoutes(app, { db });
+  saleRoutes(app, { db });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

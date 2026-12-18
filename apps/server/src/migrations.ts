@@ -198,6 +198,147 @@ const migrations: { id: string; sql: string }[] = [
         check (cashier_max_discount_percent between 0 and 100);
     `,
   },
+  {
+    id: '004_registers_sales_payments_refunds',
+    sql: `
+      -- KH-06: tax number printed on receipts of VAT-registered shops, and English on receipts.
+      alter table shops add column tin text not null default '';
+      alter table shops add column receipt_english boolean not null default true;
+
+      -- Each device that logs in becomes a register with a short code (A, B, ...).
+      -- Receipt numbers count up per register, so two registers never clash, even offline.
+      create table registers (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        device_id text not null,
+        code text not null,
+        next_number int not null default 1,
+        created_at timestamptz not null default now(),
+        unique (shop_id, device_id),
+        unique (shop_id, code)
+      );
+      alter table register_sessions add column register_id uuid references registers(id);
+
+      -- A completed sale. Never changed after it is saved (FR-15): corrections are voids and refunds.
+      -- The id comes from the device, so sending the same sale twice saves it once (NFR-05).
+      create table sales (
+        id uuid primary key,
+        shop_id uuid not null references shops(id) on delete cascade,
+        register_id uuid not null references registers(id),
+        number int not null check (number > 0),
+        receipt_no text not null,
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        currency text not null check (currency in ('USD', 'KHR')),
+        khr_per_usd int not null,
+        vat text not null,
+        tin text not null,
+        subtotal int not null,
+        line_discounts int not null,
+        sale_discount int not null,
+        sale_discount_kind text,
+        sale_discount_value int,
+        sale_discount_reason text,
+        total int not null check (total >= 0),
+        tax int not null,
+        created_at timestamptz not null default now(),
+        unique (register_id, number)
+      );
+      create index sales_shop_time on sales(shop_id, created_at desc);
+
+      create table sale_lines (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        sale_id uuid not null references sales(id) on delete cascade,
+        position int not null,
+        product_id uuid references products(id),
+        name_km text not null,
+        name_en text not null,
+        category text not null,
+        options jsonb not null,
+        quantity int not null check (quantity > 0),
+        unit_price int not null,
+        gross int not null,
+        discount int not null,
+        discount_kind text,
+        discount_value int,
+        discount_reason text,
+        net int not null,
+        -- The line's share of the total after the whole-sale discount. Used for refunds.
+        final int not null,
+        note text not null default ''
+      );
+      create index sale_lines_sale on sale_lines(sale_id);
+
+      -- FR-16, KH-02: cash received in dollars and riel, and the change given.
+      create table payments (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        sale_id uuid not null unique references sales(id) on delete cascade,
+        method text not null check (method in ('cash')),
+        received_usd int not null check (received_usd >= 0),
+        received_khr int not null check (received_khr >= 0),
+        change_mode text not null check (change_mode in ('usd', 'khr', 'mixed')),
+        change_usd int not null check (change_usd >= 0),
+        change_khr int not null check (change_khr >= 0),
+        created_at timestamptz not null default now()
+      );
+
+      -- FR-15: a void cancels a whole sale. Who, when and why are kept for good.
+      create table sale_voids (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        sale_id uuid not null unique references sales(id) on delete cascade,
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        reason text not null check (reason <> ''),
+        created_at timestamptz not null default now()
+      );
+
+      -- FR-15: a refund gives money back for some or all items.
+      create table refunds (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        sale_id uuid not null references sales(id) on delete cascade,
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        reason text not null check (reason <> ''),
+        amount int not null check (amount >= 0),
+        created_at timestamptz not null default now()
+      );
+      create index refunds_sale on refunds(sale_id);
+      create table refund_lines (
+        id uuid primary key default gen_random_uuid(),
+        shop_id uuid not null references shops(id) on delete cascade,
+        refund_id uuid not null references refunds(id) on delete cascade,
+        sale_line_id uuid not null references sale_lines(id),
+        quantity int not null check (quantity > 0),
+        amount int not null check (amount >= 0)
+      );
+
+      alter table registers enable row level security;
+      alter table sales enable row level security;
+      alter table sale_lines enable row level security;
+      alter table payments enable row level security;
+      alter table sale_voids enable row level security;
+      alter table refunds enable row level security;
+      alter table refund_lines enable row level security;
+      do $$
+      declare t text;
+      begin
+        foreach t in array array['registers', 'sales', 'sale_lines', 'payments', 'sale_voids', 'refunds', 'refund_lines'] loop
+          execute format(
+            'create policy shop_isolation on %I
+               using (shop_id = nullif(current_setting(''app.shop_id'', true), '''')::uuid)
+               with check (shop_id = nullif(current_setting(''app.shop_id'', true), '''')::uuid)', t);
+        end loop;
+      end $$;
+
+      grant select, update on registers to cafe_app;
+      -- Sales and everything about them can be added and read, never changed or deleted.
+      grant select, insert on sales, sale_lines, payments, sale_voids, refunds, refund_lines to cafe_app;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

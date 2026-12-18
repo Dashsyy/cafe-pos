@@ -112,6 +112,41 @@ export const text = {
   vatSetting: { km: 'អាករលើតម្លៃបន្ថែម (VAT)', en: 'VAT' },
   vatOff: { km: 'បិទ', en: 'Off' },
   maxDiscount: { km: 'ការបញ្ចុះតម្លៃច្រើនបំផុតសម្រាប់អ្នកគិតលុយ (%)', en: 'Most a cashier may discount (%)' },
+  sales: { km: 'ការលក់', en: 'Sales' },
+  payCash: { km: 'បង់ជាសាច់ប្រាក់', en: 'Cash' },
+  toPay: { km: 'ត្រូវបង់', en: 'To pay' },
+  dollarsReceived: { km: 'ដុល្លារដែលទទួល ($)', en: 'Dollars received ($)' },
+  rielReceived: { km: 'រៀលដែលទទួល (៛)', en: 'Riel received (៛)' },
+  exact: { km: 'គ្រប់ចំនួន', en: 'Exact' },
+  change: { km: 'ប្រាក់អាប់', en: 'Change' },
+  changeUsd: { km: 'ជាដុល្លារ', en: 'In dollars' },
+  changeKhr: { km: 'ជារៀល', en: 'In riel' },
+  changeMixed: { km: 'ដុល្លារ និងរៀល', en: 'Dollars and riel' },
+  completeSale: { km: 'បញ្ចប់ការលក់', en: 'Complete sale' },
+  receipt: { km: 'វិក្កយបត្រ', en: 'Receipt' },
+  receiptNo: { km: 'លេខ', en: 'No.' },
+  date: { km: 'កាលបរិច្ឆេទ', en: 'Date' },
+  cashierLabel: { km: 'អ្នកគិតលុយ', en: 'Cashier' },
+  tinLabel: { km: 'លេខអត្តសញ្ញាណកម្មសារពើពន្ធ', en: 'TIN' },
+  vatNote: { km: 'តម្លៃរួមបញ្ចូលអាករ ១០%', en: 'Prices include 10% VAT' },
+  cashReceived: { km: 'ប្រាក់ទទួល', en: 'Cash received' },
+  thanks: { km: 'សូមអរគុណ!', en: 'Thank you!' },
+  voided: { km: 'បានលុបចោល', en: 'Voided' },
+  refunded: { km: 'បានសងប្រាក់វិញ', en: 'Refunded' },
+  print: { km: 'បោះពុម្ព', en: 'Print' },
+  newSale: { km: 'ការលក់ថ្មី', en: 'New sale' },
+  close: { km: 'បិទ', en: 'Close' },
+  voidSale: { km: 'លុបចោលការលក់', en: 'Void sale' },
+  refund: { km: 'សងប្រាក់វិញ', en: 'Refund' },
+  refundWhich: { km: 'ចំនួនដែលត្រូវសងវិញ', en: 'How many to refund' },
+  refundTotal: { km: 'ប្រាក់ត្រូវសង', en: 'Money to give back' },
+  paper: { km: 'ទំហំក្រដាស', en: 'Paper width' },
+  noSales: { km: 'មិនទាន់មានការលក់', en: 'No sales yet' },
+  tin: { km: 'លេខ TIN (បោះពុម្ពនៅពេលបើក VAT)', en: 'Tax number (TIN), printed when VAT is on' },
+  receiptEnglish: { km: 'ភាសាអង់គ្លេសនៅលើវិក្កយបត្រ', en: 'English on receipts' },
+  yes: { km: 'បាទ/ចាស', en: 'Yes' },
+  no: { km: 'ទេ', en: 'No' },
+  saleSaved: { km: 'ការលក់ត្រូវបានរក្សាទុក', en: 'Sale saved' },
   currencyNote: {
     km: 'តម្លៃទាំងអស់ប្រើរូបិយប័ណ្ណគោល។ អាចប្តូរបានតែមុនពេលបន្ថែមមុខទំនិញដំបូង។',
     en: 'All prices use the main currency. It can only change before the first product is added.',
@@ -195,6 +230,25 @@ export function errorText(error: unknown): { km: string; en: string } {
       return { km: 'ឯកសារនេះមិនមែនជារូបថតដែលប្រើបានទេ', en: 'This file is not a photo we can use. Try a JPG or PNG.' };
     case 'photo_too_big':
       return { km: 'រូបថតធំពេក', en: 'The photo is too big.' };
+    case 'menu_changed':
+      return {
+        km: 'តម្លៃ ឬម៉ឺនុយបានផ្លាស់ប្តូរ។ ការកម្ម៉ង់ត្រូវបានធ្វើបច្ចុប្បន្នភាព សូមពិនិត្យម្តងទៀត',
+        en: 'Prices or the menu changed. The order was updated. Check it and try again.',
+      };
+    case 'discount_over_limit':
+      return { km: 'ការបញ្ចុះតម្លៃលើសដែនកំណត់', en: 'A discount is over the cashier limit. Ask an owner.' };
+    case 'not_enough_cash':
+      return { km: 'ប្រាក់ទទួលមិនគ្រប់', en: 'Not enough cash received.' };
+    case 'empty_sale':
+      return { km: 'មិនមានមុខទំនិញក្នុងការកម្ម៉ង់', en: 'The order is empty.' };
+    case 'no_register':
+      return { km: 'សូមចូលម៉ាស៊ីននេះម្តងទៀត', en: 'Please log this register in again.' };
+    case 'already_voided':
+      return { km: 'ការលក់នេះត្រូវបានលុបចោលរួចហើយ', en: 'This sale is already voided.' };
+    case 'has_refunds':
+      return { km: 'ការលក់នេះមានការសងប្រាក់វិញ មិនអាចលុបចោលបានទេ', en: 'This sale has refunds, so it cannot be voided.' };
+    case 'too_much_refund':
+      return { km: 'ចំនួនសងវិញលើសពីចំនួនដែលបានលក់', en: 'That is more than is left to refund.' };
     case 'not_logged_in':
     case 'no_staff':
       return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };
