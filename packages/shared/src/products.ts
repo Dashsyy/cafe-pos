@@ -58,4 +58,8 @@ export interface ShopSettings {
   currency: Currency;
   /** How many riel make one US dollar, set by the owner (KH-01). */
   khrPerUsd: number;
+  /** KH-05 */
+  vat: 'off' | 'included10';
+  /** FR-12: the biggest discount a cashier may give, in percent. */
+  cashierMaxDiscountPercent: number;
 }

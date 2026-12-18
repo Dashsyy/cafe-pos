@@ -188,6 +188,16 @@ const migrations: { id: string; sql: string }[] = [
       grant select, insert on audit_log to cafe_app;
     `,
   },
+  {
+    id: '003_vat_and_discount_limit',
+    sql: `
+      -- KH-05: VAT is off, or 10% included in prices.
+      alter table shops add column vat text not null default 'off' check (vat in ('off', 'included10'));
+      -- FR-12: the biggest discount a cashier may give, in percent. Owners have no limit.
+      alter table shops add column cashier_max_discount_percent int not null default 20
+        check (cashier_max_discount_percent between 0 and 100);
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

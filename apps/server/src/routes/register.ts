@@ -19,16 +19,27 @@ interface Deps {
 
 export async function loadRegisterState(db: Db, shopId: string, currentStaffId: string | null): Promise<RegisterState> {
   return withShop(db, shopId, async (tx) => {
-    const [shop] = await tx.query<{ id: string; name: string; currency: 'USD' | 'KHR'; khr_per_usd: number }>(
-      'select id, name, currency, khr_per_usd from shops where id = $1',
-      [shopId],
-    );
+    const [shop] = await tx.query<{
+      id: string;
+      name: string;
+      currency: 'USD' | 'KHR';
+      khr_per_usd: number;
+      vat: 'off' | 'included10';
+      cashier_max_discount_percent: number;
+    }>('select id, name, currency, khr_per_usd, vat, cashier_max_discount_percent from shops where id = $1', [shopId]);
     const staff = await tx.query<{ id: string; name: string; role: Role }>(
       'select id, name, role from staff where shop_id = $1 and active order by name',
       [shopId],
     );
     return {
-      shop: { id: shop!.id, name: shop!.name, currency: shop!.currency, khrPerUsd: shop!.khr_per_usd },
+      shop: {
+        id: shop!.id,
+        name: shop!.name,
+        currency: shop!.currency,
+        khrPerUsd: shop!.khr_per_usd,
+        vat: shop!.vat,
+        cashierMaxDiscountPercent: shop!.cashier_max_discount_percent,
+      },
       staff,
       currentStaff: staff.find((s) => s.id === currentStaffId) ?? null,
     };

@@ -70,7 +70,14 @@ export interface StaffMember {
 }
 
 export interface RegisterState {
-  shop: { id: string; name: string; currency: 'USD' | 'KHR'; khrPerUsd: number };
+  shop: {
+    id: string;
+    name: string;
+    currency: 'USD' | 'KHR';
+    khrPerUsd: number;
+    vat: 'off' | 'included10';
+    cashierMaxDiscountPercent: number;
+  };
   /** Active staff, for the PIN pad. */
   staff: Pick<StaffMember, 'id' | 'name' | 'role'>[];
   currentStaff: Pick<StaffMember, 'id' | 'name' | 'role'> | null;

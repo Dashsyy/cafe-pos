@@ -5,6 +5,7 @@ import { ErrorMessage, T, roleText, type TextKey } from '../i18n.js';
 import { useAction } from './forms.js';
 import { MenuScreen } from './Menu.js';
 import { SettingsScreen } from './Settings.js';
+import { Sell } from './Sell.js';
 import { StaffScreen } from './Staff.js';
 
 type CurrentStaff = NonNullable<RegisterState['currentStaff']>;
@@ -16,7 +17,7 @@ interface Props {
   onLoggedOut: () => void;
 }
 
-/** The register once someone has typed their PIN. The selling screen will live here (step 4). */
+/** The register once someone has typed their PIN. */
 export function Register({ state, onState, onLoggedOut }: Props) {
   const [page, setPage] = useState<Page>('sell');
   const { busy, error, run } = useAction();
@@ -67,11 +68,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       {isOwner && page === 'staff' && <StaffScreen currentStaffId={me.id} onChanged={refresh} />}
       {isOwner && page === 'menu' && <MenuScreen shop={state.shop} />}
       {isOwner && page === 'settings' && <SettingsScreen shop={state.shop} onSaved={refresh} />}
-      {(!isOwner || page === 'sell') && (
-        <section className="placeholder">
-          <T k="sellingNext" />
-        </section>
-      )}
+      {(!isOwner || page === 'sell') && <Sell shop={state.shop} role={me.role} />}
     </main>
   );
 }

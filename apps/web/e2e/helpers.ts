@@ -43,5 +43,7 @@ export async function signUp(page: Page, email: string) {
   await expect(page.getByText(/We sent a code to/)).toBeVisible();
   await page.getByLabel(/6-digit code/).fill(await lastCode(email, 'verify_email'));
   await page.getByRole('button', { name: /Verify/ }).click();
+  // Wait until the register is logged in, so later requests carry the login cookie.
+  await expect(page.getByTestId('current-staff')).toBeVisible();
 }
 

@@ -9,6 +9,8 @@ export function SettingsScreen({ shop, onSaved }: { shop: RegisterState['shop'];
   const [name, setName] = useState(shop.name);
   const [currency, setCurrency] = useState<Currency>(shop.currency);
   const [rate, setRate] = useState(String(shop.khrPerUsd));
+  const [vat, setVat] = useState(shop.vat);
+  const [maxDiscount, setMaxDiscount] = useState(String(shop.cashierMaxDiscountPercent));
   const [done, setDone] = useState(false);
   const { busy, error, run } = useAction();
 
@@ -23,7 +25,14 @@ export function SettingsScreen({ shop, onSaved }: { shop: RegisterState['shop'];
             setDone(false);
             const khrPerUsd = Number(rate.replace(/[,\s]/g, ''));
             if (!/^\d+$/.test(rate.replace(/[,\s]/g, '')) || khrPerUsd < 1) throw new ApiError(400, { error: 'invalid_input' });
-            await api<ShopSettings>('PATCH', '/api/settings', { name, currency, khrPerUsd });
+            if (!/^\d{1,3}$/.test(maxDiscount.trim()) || Number(maxDiscount) > 100) throw new ApiError(400, { error: 'invalid_input' });
+            await api<ShopSettings>('PATCH', '/api/settings', {
+              name,
+              currency,
+              khrPerUsd,
+              vat,
+              cashierMaxDiscountPercent: Number(maxDiscount),
+            });
             await onSaved();
             setDone(true);
           })
@@ -44,6 +53,17 @@ export function SettingsScreen({ shop, onSaved }: { shop: RegisterState['shop'];
           <T k="currencyNote" />
         </p>
         <Field label="rate" inputMode="numeric" required value={rate} onChange={(e) => setRate(e.target.value)} />
+        <fieldset className="choice">
+          <legend>
+            <T k="vatSetting" />
+          </legend>
+          {(['off', 'included10'] as const).map((v) => (
+            <button type="button" key={v} className="btn btn-choice" aria-pressed={vat === v} onClick={() => setVat(v)}>
+              <span aria-hidden="true">{vat === v ? '●' : '○'}</span> <T k={v === 'off' ? 'vatOff' : 'vatIncluded'} inline />
+            </button>
+          ))}
+        </fieldset>
+        <Field label="maxDiscount" inputMode="numeric" required value={maxDiscount} onChange={(e) => setMaxDiscount(e.target.value)} />
         <ErrorMessage error={error} />
         {done && !error && <InfoMessage k="saved" />}
         <div className="form-actions">

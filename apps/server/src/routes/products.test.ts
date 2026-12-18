@@ -231,7 +231,7 @@ describe('shop settings (KH-01)', () => {
 
   it('starts in USD at 4,100 riel per dollar, and the owner can change both', async () => {
     const state = (await t.app.inject({ method: 'GET', url: '/api/register', headers: { cookie: shop.cookie } })).json();
-    expect(state.shop).toMatchObject({ currency: 'USD', khrPerUsd: 4100 });
+    expect(state.shop).toMatchObject({ currency: 'USD', khrPerUsd: 4100, vat: 'off', cashierMaxDiscountPercent: 20 });
 
     const res = await t.app.inject({
       method: 'PATCH',
@@ -239,7 +239,7 @@ describe('shop settings (KH-01)', () => {
       headers: { cookie: shop.cookie },
       payload: { currency: 'KHR', khrPerUsd: 4000, name: 'New Name' },
     });
-    expect(res.json()).toEqual({ name: 'New Name', currency: 'KHR', khrPerUsd: 4000 });
+    expect(res.json()).toEqual({ name: 'New Name', currency: 'KHR', khrPerUsd: 4000, vat: 'off', cashierMaxDiscountPercent: 20 });
 
     const [log] = await withShop(t.db, shop.shopId, (tx) =>
       tx.query<{ action: string; details: object }>(`select action, details from audit_log where action = 'settings_changed'`),
@@ -269,6 +269,25 @@ describe('shop settings (KH-01)', () => {
       payload: { khrPerUsd: 4050 },
     });
     expect(rate.statusCode).toBe(200);
+  });
+
+  it('sets VAT and the cashier discount limit, and refuses bad values (KH-05, FR-12)', async () => {
+    const patch = (payload: object) =>
+      t.app.inject({ method: 'PATCH', url: '/api/settings', headers: { cookie: shop.cookie }, payload });
+    expect((await patch({ vat: 'included10', cashierMaxDiscountPercent: 15 })).json()).toMatchObject({
+      vat: 'included10',
+      cashierMaxDiscountPercent: 15,
+    });
+    for (const bad of [{ vat: '5%' }, { cashierMaxDiscountPercent: 101 }, { cashierMaxDiscountPercent: 10.5 }]) {
+      expect((await patch(bad)).statusCode).toBe(400);
+    }
+    const [log] = await withShop(t.db, shop.shopId, (tx) =>
+      tx.query<{ details: object }>(`select details from audit_log where action = 'settings_changed'`),
+    );
+    expect(log!.details).toEqual({
+      vat: { from: 'off', to: 'included10' },
+      cashierMaxDiscountPercent: { from: 20, to: 15 },
+    });
   });
 
   it('refuses a rate that is not a whole number', async () => {

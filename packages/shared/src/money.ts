@@ -86,7 +86,7 @@ export function moneyInputText(amount: number, currency: Currency): string {
 }
 
 /** Divides whole numbers and rounds half up, for positive and negative amounts. */
-function roundDiv(a: number, b: number): number {
+export function roundDiv(a: number, b: number): number {
   const sign = Math.sign(a) * Math.sign(b);
   const q = Math.floor((2 * Math.abs(a) + Math.abs(b)) / (2 * Math.abs(b)));
   return sign * q || 0;
