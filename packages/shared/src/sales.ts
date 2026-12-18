@@ -1,7 +1,27 @@
-import type { ChangeMode } from './cash.js';
-import type { Discount } from './cart.js';
+import { changeChoices, type ChangeMode } from './cash.js';
+import { cartTotals, type Cart, type CartLine, type CartTotals, type Discount, type VatMode } from './cart.js';
 import type { Category } from './products.js';
 import type { Currency } from './money.js';
+
+/** One item as the register saw it: product, options with their prices, quantity, note and discount. */
+export type SaleLineInput = Omit<CartLine, 'key'>;
+
+/** The shop settings the register used for the sale. */
+export interface SaleSettings {
+  currency: Currency;
+  khrPerUsd: number;
+  vat: VatMode;
+}
+
+/**
+ * Why the owner should look at a sale that was made offline (NFR-04):
+ * - prices_changed: the menu, VAT or riel rate on the server was different from the register's copy.
+ * - discount_over_limit: a cashier gave more discount than the shop allows.
+ * - not_enough_cash: the cash recorded does not cover the total.
+ * - renumbered: the receipt number was already used, so the sale got a new one.
+ */
+export type ReviewFlag = 'prices_changed' | 'discount_over_limit' | 'not_enough_cash' | 'renumbered';
+export const REVIEW_FLAGS: readonly ReviewFlag[] = ['prices_changed', 'discount_over_limit', 'not_enough_cash', 'renumbered'];
 
 /** What the register sends to complete a cash sale. */
 export interface NewSale {
@@ -9,15 +29,20 @@ export interface NewSale {
   id: string;
   /** This register's next receipt number. */
   number: number;
-  lines: {
-    productId: string;
-    optionIds: string[];
-    quantity: number;
-    note: string;
-    discount: Discount | null;
-  }[];
+  /** Who made the sale. */
+  staffId: string;
+  /** When the sale was made, by the register's clock. Only used for offline sales. */
+  createdAt: string;
+  /**
+   * True when the sale was made without internet and is sent later (NFR-04).
+   * The server then keeps the sale as the customer paid it, and flags anything odd for the owner.
+   * When false, the server refuses a sale whose prices are out of date.
+   */
+  offline: boolean;
+  settings: SaleSettings;
+  lines: SaleLineInput[];
   saleDiscount: Discount | null;
-  /** The total the cashier saw. If prices changed meanwhile, the sale is refused. */
+  /** The total the cashier saw. */
   expectedTotal: number;
   payment: {
     method: 'cash';
@@ -49,6 +74,10 @@ export interface SaleRecord {
   id: string;
   receiptNo: string;
   createdAt: string;
+  /** Made without internet and sent later. */
+  offline: boolean;
+  /** Things for the owner to check, and who checked them. */
+  review: { flags: ReviewFlag[]; checkedBy: { staffName: string; at: string } | null };
   staffName: string;
   shopName: string;
   currency: Currency;
@@ -85,6 +114,104 @@ export interface SaleSummary {
   currency: Currency;
   voided: boolean;
   refundedAmount: number;
+  offline: boolean;
+  /** Flagged and not yet checked by an owner. */
+  needsReview: boolean;
+}
+
+/** Makes a cart from the lines of a sale, so its totals can be worked out. */
+export function cartFromSale(lines: SaleLineInput[], saleDiscount: Discount | null): Cart {
+  return { lines: lines.map((l, i) => ({ ...l, key: String(i) })), saleDiscount };
+}
+
+export interface PricedSale {
+  totals: CartTotals;
+  /** Each line's share of the total, after the whole-sale discount. */
+  finals: number[];
+  enough: boolean;
+  change: { usd: number; khr: number };
+}
+
+/** Works out a sale's totals and change. The register and the server use the same code, so they always agree. */
+export function priceSale(cart: Cart, settings: SaleSettings, payment: NewSale['payment']): PricedSale {
+  const totals = cartTotals(cart, settings.currency, settings.vat);
+  const shares = allocateSaleDiscount(
+    totals.lines.map((l) => l.net),
+    totals.saleDiscount,
+  );
+  const choices = changeChoices(totals.total, settings.currency, settings.khrPerUsd, {
+    usd: payment.receivedUsd,
+    khr: payment.receivedKhr,
+  });
+  return {
+    totals,
+    finals: totals.lines.map((l, i) => l.net - shares[i]!),
+    enough: choices.enough,
+    change: choices[payment.changeMode],
+  };
+}
+
+/**
+ * The receipt for a sale that is still waiting to be sent, made on the register (NFR-04).
+ * It matches what the server will save, so a reprint later shows the same numbers.
+ */
+export function pendingSaleRecord(
+  sale: NewSale,
+  info: { registerCode: string; staffName: string; shopName: string; tin: string; receiptEnglish: boolean },
+): SaleRecord {
+  const cart = cartFromSale(sale.lines, sale.saleDiscount);
+  const priced = priceSale(cart, sale.settings, sale.payment);
+  const { totals } = priced;
+  return {
+    id: sale.id,
+    receiptNo: receiptNumber(info.registerCode, sale.number),
+    createdAt: sale.createdAt,
+    offline: true,
+    review: { flags: [], checkedBy: null },
+    staffName: info.staffName,
+    shopName: info.shopName,
+    currency: sale.settings.currency,
+    khrPerUsd: sale.settings.khrPerUsd,
+    vat: sale.settings.vat,
+    tin: sale.settings.vat === 'included10' ? info.tin : '',
+    receiptEnglish: info.receiptEnglish,
+    subtotal: totals.subtotal,
+    lineDiscounts: totals.lineDiscounts,
+    saleDiscount: totals.saleDiscount,
+    saleDiscountReason: sale.saleDiscount?.reason.trim() ?? null,
+    total: totals.total,
+    tax: totals.tax,
+    lines: cart.lines.map((l, i) => {
+      const lt = totals.lines[i]!;
+      return {
+        id: `${sale.id}-${i}`,
+        nameKm: l.nameKm,
+        nameEn: l.nameEn,
+        category: l.category,
+        options: l.options.map((o) => ({ nameKm: o.nameKm, nameEn: o.nameEn, priceDelta: o.priceDelta })),
+        quantity: l.quantity,
+        unitPrice: lt.unitPrice,
+        gross: lt.gross,
+        discount: lt.discount,
+        discountReason: l.discount?.reason.trim() ?? null,
+        net: lt.net,
+        final: priced.finals[i]!,
+        note: l.note.trim(),
+        refundedQuantity: 0,
+      };
+    }),
+    payment: {
+      method: 'cash',
+      receivedUsd: sale.payment.receivedUsd,
+      receivedKhr: sale.payment.receivedKhr,
+      changeMode: sale.payment.changeMode,
+      changeUsd: priced.change.usd,
+      changeKhr: priced.change.khr,
+    },
+    void: null,
+    refunds: [],
+    refundedAmount: 0,
+  };
 }
 
 /**

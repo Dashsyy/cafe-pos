@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildLine, type Product } from '@cafe-pos/shared';
 import { withShop } from './db.js';
 import { addStaff, createShop, startTestApp, switchTo, type TestApp } from './test-helpers.js';
 import { latte, PNG } from './test-fixtures.js';
@@ -126,9 +127,10 @@ describe('shop separation', () => {
         url: '/api/sales',
         headers: { cookie: b.cookie },
         payload: {
+          ...saleBase(b.ownerId),
           id: '11111111-1111-4111-8111-111111111111',
           number: 1,
-          lines: [{ productId: product.id, optionIds: [], quantity: 1, note: 'secret note', discount: null }],
+          lines: [lineOf(product, 'secret note')],
           saleDiscount: null,
           expectedTotal: 250,
           payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
@@ -144,9 +146,10 @@ describe('shop separation', () => {
     expect((await as('POST', `/api/sales/${sale.id}/refunds`, { reason: 'x', lines: [{ saleLineId: sale.lines[0].id, quantity: 1 }] })).statusCode).toBe(404);
     // Shop A cannot sell shop B's product either.
     const steal = await as('POST', '/api/sales', {
+      ...saleBase(a.ownerId),
       id: '22222222-2222-4222-8222-222222222222',
       number: 1,
-      lines: [{ productId: product.id, optionIds: [], quantity: 1, note: '', discount: null }],
+      lines: [lineOf(product)],
       saleDiscount: null,
       expectedTotal: 250,
       payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
@@ -154,6 +157,7 @@ describe('shop separation', () => {
     expect(steal.json()).toEqual({ error: 'menu_changed' });
     // Re-sending shop B's sale id from shop A does not reveal it.
     const replay = await as('POST', '/api/sales', {
+      ...saleBase(a.ownerId),
       id: sale.id,
       number: 1,
       lines: [],
@@ -162,5 +166,49 @@ describe('shop separation', () => {
       payment: { method: 'cash', receivedUsd: 0, receivedKhr: 0, changeMode: 'usd' },
     });
     expect(replay.json()).toEqual({ error: 'empty_sale' });
+    // Nor does sending it as an offline sale, even with a real item of shop A's.
+    const own = (await as('POST', '/api/products', { ...latte, nameEn: 'A latte', optionGroups: [] })).json();
+    const offlineReplay = await as('POST', '/api/sales', {
+      ...saleBase(a.ownerId),
+      id: sale.id,
+      number: 1,
+      offline: true,
+      lines: [lineOf(own)],
+      saleDiscount: null,
+      expectedTotal: 250,
+      payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
+    });
+    expect(offlineReplay.statusCode).toBe(409);
+    expect(offlineReplay.json()).toEqual({ error: 'invalid_input' });
+    // Shop A's offline sale naming shop B's product keeps no link to it.
+    const offlineSteal = await as('POST', '/api/sales', {
+      ...saleBase(a.ownerId),
+      id: '33333333-3333-4333-8333-333333333333',
+      number: 2,
+      offline: true,
+      lines: [lineOf(product)],
+      saleDiscount: null,
+      expectedTotal: 250,
+      payment: { method: 'cash', receivedUsd: 250, receivedKhr: 0, changeMode: 'usd' },
+    });
+    expect(offlineSteal.json().review.flags).toEqual(['prices_changed']);
+    const [row] = await withShop(t.db, a.shopId, (tx) =>
+      tx.query<{ product_id: string | null }>(`select product_id from sale_lines where sale_id = '33333333-3333-4333-8333-333333333333'`),
+    );
+    expect(row!.product_id).toBeNull();
   });
 });
+
+function saleBase(staffId: string) {
+  return {
+    staffId,
+    createdAt: new Date().toISOString(),
+    offline: false,
+    settings: { currency: 'USD', khrPerUsd: 4100, vat: 'off' },
+  };
+}
+
+function lineOf(product: Product, note = '') {
+  const { key: _key, ...rest } = buildLine(product, [], 'x', 1);
+  return { ...rest, note, discount: null };
+}

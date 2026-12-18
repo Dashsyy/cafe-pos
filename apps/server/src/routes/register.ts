@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { RegisterState, Role } from '@cafe-pos/shared';
+import type { OfflinePin, RegisterState, Role } from '@cafe-pos/shared';
 import { requireRegister } from '../auth.js';
 import { withShop, type Db } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -74,6 +74,19 @@ export function registerRoutes(app: FastifyInstance, { db, now }: Deps) {
   app.get('/api/register', async (request) => {
     const reg = requireRegister(request);
     return loadRegisterState(db, reg.shopId, reg.currentStaff?.id ?? null, reg.registerId);
+  });
+
+  /**
+   * NFR-04: the scrambled PINs of active staff, so this register can check PINs when the internet is down.
+   * Only a logged-in register gets them. They are scrambled with scrypt, like on the server; the PINs themselves are never sent.
+   */
+  app.get('/api/register/offline-pins', async (request, reply) => {
+    const reg = requireRegister(request);
+    const rows = await withShop(db, reg.shopId, (tx) =>
+      tx.query<{ id: string; pin_hash: string }>('select id, pin_hash from staff where shop_id = $1 and active', [reg.shopId]),
+    );
+    reply.header('Cache-Control', 'no-store');
+    return rows.map<OfflinePin>((r) => ({ staffId: r.id, pinHash: r.pin_hash }));
   });
 
   // FR-03: a staff member taps their name and types their PIN.

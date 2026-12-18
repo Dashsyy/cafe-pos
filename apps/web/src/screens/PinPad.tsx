@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import type { RegisterState } from '@cafe-pos/shared';
-import { api } from '../api.js';
+import { api, ApiError } from '../api.js';
 import { ErrorMessage, T, roleText } from '../i18n.js';
+import { checkPinOffline, setStaffChangedOffline } from '../offline.js';
+import { ConnectionStatus } from './Register.js';
 import { useAction } from './forms.js';
 
 type StaffOption = RegisterState['staff'][number];
 
 /** FR-03: tap your name, then type your PIN. */
-export function PinPad({ state, onSwitched }: { state: RegisterState; onSwitched: (s: RegisterState) => void }) {
+export function PinPad({ state, onSwitched }: { state: RegisterState; onSwitched: (s: RegisterState, fromServer?: boolean) => void }) {
   const [chosen, setChosen] = useState<StaffOption | null>(null);
   const [pin, setPin] = useState('');
   const { busy, error, setError, run } = useAction();
@@ -22,7 +24,15 @@ export function PinPad({ state, onSwitched }: { state: RegisterState; onSwitched
     if (!chosen || pin.length < 4) return;
     run(async () => {
       try {
-        onSwitched(await api<RegisterState>('POST', '/api/register/switch', { staffId: chosen.id, pin }));
+        try {
+          onSwitched(await api<RegisterState>('POST', '/api/register/switch', { staffId: chosen.id, pin }));
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 0)) throw e;
+          // NFR-04: no internet. Check the PIN on this register instead, with the same 5-try lock.
+          await checkPinOffline(state.shop.id, chosen.id, pin);
+          setStaffChangedOffline(state.shop.id, true);
+          onSwitched({ ...state, currentStaff: chosen }, false);
+        }
       } finally {
         setPin('');
       }
@@ -33,6 +43,7 @@ export function PinPad({ state, onSwitched }: { state: RegisterState; onSwitched
     <main className="pin-page">
       <header className="bar">
         <span className="bar-title">{state.shop.name}</span>
+        <ConnectionStatus />
       </header>
 
       {!chosen ? (

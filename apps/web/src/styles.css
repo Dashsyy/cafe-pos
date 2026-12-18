@@ -1045,3 +1045,55 @@ input:focus-visible {
     padding: 2mm 3mm;
   }
 }
+
+/* NFR-04: offline and waiting-to-send status. Icon and word, never color alone. */
+.status-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.status-list:empty {
+  display: none;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  font-weight: 600;
+  border: 2px solid var(--panel-text);
+}
+.status-offline {
+  background: var(--offline-bg);
+  color: var(--offline-text);
+}
+.status-waiting {
+  background: var(--quiet-bg);
+  color: var(--panel-text);
+}
+.status-problem {
+  background: var(--paid-bg);
+  color: var(--dark-text);
+  border-color: var(--paid-bg);
+}
+.message-waiting {
+  background: var(--quiet-bg);
+  color: var(--panel-text);
+}
+.needs-review {
+  display: block;
+  font-weight: 600;
+}
+.review {
+  padding: 12px;
+  border: 2px solid currentColor;
+}
+.review h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.review ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}

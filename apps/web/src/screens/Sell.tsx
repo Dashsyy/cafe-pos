@@ -25,16 +25,21 @@ import {
   type Role,
   type SaleRecord,
   type NewSale,
+  pendingSaleRecord,
 } from '@cafe-pos/shared';
 import { api, ApiError } from '../api.js';
+import { connection, useConnection } from '../connection.js';
 import { nextReceiptNumber, setNextReceiptNumber } from '../device.js';
+import { queueSale, savedProducts, saveProducts, sendWaitingSales, staffChangedOffline, waitingSales } from '../offline.js';
 import { CashDialog } from './Cash.js';
 import { ReceiptDialog } from './Receipt.js';
+import { SavedOnRegister } from './Sales.js';
 import { Bilingual, ErrorMessage, T, khmerNumber } from '../i18n.js';
 import { Price } from '../money.js';
 import { useAction } from './forms.js';
 
 type Shop = RegisterState['shop'];
+type CurrentStaff = NonNullable<RegisterState['currentStaff']>;
 
 function loadCart(key: string): Cart {
   try {
@@ -49,7 +54,9 @@ function loadCart(key: string): Cart {
 const nameOf = (x: { nameKm: string; nameEn: string }) => <Bilingual km={x.nameKm || x.nameEn} en={x.nameKm ? x.nameEn : ''} />;
 
 /** FR-10 to FR-13: the cashier screen. Menu on the left, the order on the right. */
-export function Sell({ shop, role, register }: { shop: Shop; role: Role; register: RegisterState['register'] }) {
+export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaff; register: RegisterState['register'] }) {
+  const role = staff.role;
+  const { online } = useConnection();
   const storageKey = `cafe-pos:cart:${shop.id}`;
   const [cart, setCartState] = useState<Cart>(() => loadCart(storageKey));
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -60,7 +67,7 @@ export function Sell({ shop, role, register }: { shop: Shop; role: Role; registe
   const { error, run } = useAction();
   const pay = useAction();
   const [paying, setPaying] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<SaleRecord | null>(null);
+  const [receipt, setReceipt] = useState<{ sale: SaleRecord; waiting: boolean } | null>(null);
   const cartRef = useRef(cart);
 
   // The cart is kept on this device, so a reload or a staff switch does not lose it.
@@ -70,54 +77,94 @@ export function Sell({ shop, role, register }: { shop: Shop; role: Role; registe
     localStorage.setItem(storageKey, JSON.stringify(next));
   }
 
+  // Load the menu now, and again when the internet comes back.
   useEffect(() => {
-    void run(reloadMenu);
+    if (online || products === null) void run(reloadMenu);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [online]);
 
+  /** The menu from the server, or this register's saved copy when offline (NFR-04). */
   async function reloadMenu() {
-    const list = await api<Product[]>('GET', '/api/products');
+    let list: Product[];
+    try {
+      list = await api<Product[]>('GET', '/api/products');
+      saveProducts(shop.id, list);
+    } catch (e) {
+      const saved = savedProducts(shop.id);
+      if (!(e instanceof ApiError && e.status === 0) || !saved) throw e;
+      list = saved;
+    }
     setProducts(list);
     setCart(refreshCart(cartRef.current, list));
+  }
+
+  function finished(sale: SaleRecord, number: number, waiting = false) {
+    setNextReceiptNumber(shop.id, register.code, number + 1);
+    setCart(emptyCart());
+    setOpenLine(null);
+    setPaying(null);
+    setReceipt({ sale, waiting });
+  }
+
+  /**
+   * NFR-04: no internet. The sale is saved on this register first, then the receipt shows.
+   * It is sent when the internet is back, with the same id, so it is never counted twice.
+   */
+  function saveOffline(sale: NewSale) {
+    const offline = { ...sale, offline: true };
+    const record = pendingSaleRecord(offline, {
+      registerCode: register.code,
+      staffName: staff.name,
+      shopName: shop.name,
+      tin: shop.tin,
+      receiptEnglish: shop.receiptEnglish,
+    });
+    queueSale(shop.id, { sale: offline, record });
+    finished(record, sale.number, true);
+    void sendWaitingSales(shop.id);
   }
 
   /** FR-16: save the sale. The same sale id is used for retries, so it is never saved twice. */
   function completeSale(saleId: string, payment: Pick<NewSale['payment'], 'receivedUsd' | 'receivedKhr' | 'changeMode'>) {
     void pay.run(async () => {
       const c = cartRef.current;
-      let number = nextReceiptNumber(shop.id, register.code, register.nextNumber);
-      const body: Omit<NewSale, 'number'> = {
+      const sale: NewSale = {
         id: saleId,
-        lines: c.lines.map((l) => ({
-          productId: l.productId,
-          optionIds: l.options.map((o) => o.optionId),
-          quantity: l.quantity,
-          note: l.note,
-          discount: l.discount,
-        })),
+        number: nextReceiptNumber(shop.id, register.code, register.nextNumber),
+        staffId: staff.id,
+        createdAt: new Date().toISOString(),
+        offline: false,
+        settings: { currency: shop.currency, khrPerUsd: shop.khrPerUsd, vat: shop.vat },
+        lines: c.lines.map(({ key: _key, ...line }) => line),
         saleDiscount: c.saleDiscount,
         expectedTotal: cartTotals(c, shop.currency, shop.vat).total,
         payment: { method: 'cash', ...payment },
       };
-      let sale: SaleRecord | null = null;
-      for (let attempt = 0; attempt < 3 && !sale; attempt++) {
+      // Offline, sales already waiting, or a staff switch the server does not know yet: save it here.
+      if (!connection().online || waitingSales(shop.id).length > 0 || staffChangedOffline(shop.id)) {
+        saveOffline(sale);
+        return;
+      }
+      for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          sale = await api<SaleRecord>('POST', '/api/sales', { ...body, number });
+          finished(await api<SaleRecord>('POST', '/api/sales', sale), sale.number);
+          return;
         } catch (e) {
-          if (e instanceof ApiError && e.body.error === 'number_taken' && 'nextNumber' in e.body && e.body.nextNumber) {
-            number = e.body.nextNumber;
+          if (!(e instanceof ApiError)) throw e;
+          // The connection dropped. Maybe the server got it, maybe not: the same id makes that safe.
+          if (e.status === 0) {
+            saveOffline(sale);
+            return;
+          }
+          if (e.body.error === 'number_taken' && 'nextNumber' in e.body && e.body.nextNumber) {
+            sale.number = e.body.nextNumber;
             continue;
           }
-          if (e instanceof ApiError && e.body.error === 'menu_changed') await reloadMenu();
+          if (e.body.error === 'menu_changed') await reloadMenu();
           throw e;
         }
       }
-      if (!sale) throw new ApiError(409, { error: 'number_taken' });
-      setNextReceiptNumber(shop.id, register.code, number + 1);
-      setCart(emptyCart());
-      setOpenLine(null);
-      setPaying(null);
-      setReceipt(sale);
+      throw new ApiError(409, { error: 'number_taken' });
     });
   }
 
@@ -310,7 +357,11 @@ export function Sell({ shop, role, register }: { shop: Shop; role: Role; registe
         />
       )}
 
-      {receipt && <ReceiptDialog sale={receipt} closeLabel="newSale" onClose={() => setReceipt(null)} />}
+      {receipt && (
+        <ReceiptDialog sale={receipt.sale} closeLabel="newSale" onClose={() => setReceipt(null)}>
+          {receipt.waiting && <SavedOnRegister />}
+        </ReceiptDialog>
+      )}
 
       {picking && (
         <OptionPicker

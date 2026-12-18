@@ -339,6 +339,31 @@ const migrations: { id: string; sql: string }[] = [
       grant select, insert on sales, sale_lines, payments, sale_voids, refunds, refund_lines to cafe_app;
     `,
   },
+  {
+    // NFR-04, NFR-05: cash sales made without internet and sent later.
+    id: '005_offline_sales',
+    sql: `
+      -- created_at is when the sale was made (the register's clock); received_at is when the server got it.
+      alter table sales add column offline boolean not null default false;
+      alter table sales add column received_at timestamptz not null default now();
+      -- Things for the owner to check, such as prices that changed while the register was offline.
+      alter table sales add column review_flags text[] not null default '{}';
+
+      -- An owner marks a flagged sale as checked. The sale itself is never changed.
+      create table sale_reviews (
+        sale_id uuid primary key references sales(id) on delete cascade,
+        shop_id uuid not null references shops(id) on delete cascade,
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        created_at timestamptz not null default now()
+      );
+      alter table sale_reviews enable row level security;
+      create policy shop_isolation on sale_reviews
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      grant select, insert on sale_reviews to cafe_app;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {

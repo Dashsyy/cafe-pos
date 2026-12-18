@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { RegisterState } from '@cafe-pos/shared';
-import { api } from '../api.js';
-import { ErrorMessage, T, roleText, type TextKey } from '../i18n.js';
+import { api, ApiError } from '../api.js';
+import { useConnection } from '../connection.js';
+import { OfflineIcon, WaitingIcon } from '../icons.js';
+import { Bilingual, ErrorMessage, T, khmerNumber, roleText, type TextKey } from '../i18n.js';
+import { sendWaitingSales, setStaffChangedOffline, updateCounts, waitingSales } from '../offline.js';
 import { useAction } from './forms.js';
 import { MenuScreen } from './Menu.js';
 import { SettingsScreen } from './Settings.js';
@@ -14,8 +17,65 @@ type Page = 'sell' | 'sales' | 'menu' | 'staff' | 'settings';
 
 interface Props {
   state: RegisterState & { currentStaff: CurrentStaff };
-  onState: (s: RegisterState) => void;
+  onState: (s: RegisterState, fromServer?: boolean) => void;
   onLoggedOut: () => void;
+}
+
+/** How often to try sending waiting sales, and to check whether the internet is back (NFR-05: within 1 minute). */
+const SEND_EVERY_MS = 10_000;
+
+/** NFR-04: sends waiting sales in the background while this register is open. */
+function useSendWaitingSales(shopId: string) {
+  const { online } = useConnection();
+  useEffect(() => {
+    updateCounts(shopId);
+    const tick = () => {
+      if (waitingSales(shopId).some((i) => !i.problem)) void sendWaitingSales(shopId);
+      // Nothing to send, but offline: a small request tells us when the internet is back.
+      else if (!navigator.onLine || !online) void api('GET', '/api/health').catch(() => {});
+    };
+    tick();
+    const timer = setInterval(tick, SEND_EVERY_MS);
+    window.addEventListener('online', tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', tick);
+    };
+  }, [shopId, online]);
+}
+
+/** Offline, and sales waiting to be sent. Icon and words, never color alone. */
+export function ConnectionStatus() {
+  const { online, waiting, problems } = useConnection();
+  return (
+    <span className="status-list" role="status" aria-live="polite">
+      {!online && (
+        <span className="status status-offline" data-testid="offline">
+          <OfflineIcon /> <T k="offline" inline />
+        </span>
+      )}
+      {waiting - problems > 0 && (
+        <span className="status status-waiting" data-testid="waiting">
+          <WaitingIcon />{' '}
+          <Bilingual
+            inline
+            km={`ការលក់ ${khmerNumber(waiting - problems)} កំពុងរង់ចាំផ្ញើ`}
+            en={`${waiting - problems} ${waiting - problems === 1 ? 'sale' : 'sales'} waiting to send`}
+          />
+        </span>
+      )}
+      {problems > 0 && (
+        <span className="status status-problem" data-testid="send-problems">
+          <span aria-hidden="true">!</span>{' '}
+          <Bilingual
+            inline
+            km={`ការលក់ ${khmerNumber(problems)} ផ្ញើមិនបាន`}
+            en={`${problems} ${problems === 1 ? 'sale' : 'sales'} could not be sent`}
+          />
+        </span>
+      )}
+    </span>
+  );
 }
 
 /** The register once someone has typed their PIN. */
@@ -26,11 +86,31 @@ export function Register({ state, onState, onLoggedOut }: Props) {
   const isOwner = me.role === 'owner';
   const pages: Page[] = isOwner ? ['sell', 'sales', 'menu', 'staff', 'settings'] : ['sell', 'sales'];
   const refresh = async () => onState(await api<RegisterState>('GET', '/api/register'));
+  useSendWaitingSales(state.shop.id);
+
+  async function lock() {
+    try {
+      onState(await api<RegisterState>('POST', '/api/register/lock'));
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 0)) throw e;
+      // No internet: lock this register only. The server is told when the internet is back.
+      setStaffChangedOffline(state.shop.id, true);
+      onState({ ...state, currentStaff: null }, false);
+    }
+  }
+
+  async function logOut() {
+    // Logging out would stop waiting sales from being sent, so they must go first.
+    if (waitingSales(state.shop.id).length > 0) throw new ApiError(409, { error: 'sales_waiting' });
+    await api('POST', '/api/logout');
+    onLoggedOut();
+  }
 
   return (
     <main className="register">
       <header className="bar">
         <span className="bar-title">{state.shop.name}</span>
+        <ConnectionStatus />
         <span className="bar-who" data-testid="current-staff">
           <T k="signedInAs" inline /> <strong>{me.name}</strong> · <T k={roleText(me.role)} inline />
         </span>
@@ -44,7 +124,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
           <button
             className="btn btn-quiet"
             disabled={busy}
-            onClick={() => run(async () => onState(await api<RegisterState>('POST', '/api/register/lock')))}
+            onClick={() => run(lock)}
           >
             <T k="switchStaff" />
           </button>
@@ -52,12 +132,7 @@ export function Register({ state, onState, onLoggedOut }: Props) {
             <button
               className="btn btn-quiet"
               disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await api('POST', '/api/logout');
-                  onLoggedOut();
-                })
-              }
+              onClick={() => run(logOut)}
             >
               <T k="logout" />
             </button>
@@ -69,8 +144,8 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       {isOwner && page === 'staff' && <StaffScreen currentStaffId={me.id} onChanged={refresh} />}
       {isOwner && page === 'menu' && <MenuScreen shop={state.shop} />}
       {isOwner && page === 'settings' && <SettingsScreen shop={state.shop} onSaved={refresh} />}
-      {page === 'sales' && <SalesScreen role={me.role} />}
-      {(page === 'sell' || (!isOwner && page !== 'sales')) && <Sell shop={state.shop} role={me.role} register={state.register} />}
+      {page === 'sales' && <SalesScreen role={me.role} shopId={state.shop.id} />}
+      {(page === 'sell' || (!isOwner && page !== 'sales')) && <Sell shop={state.shop} staff={me} register={state.register} />}
     </main>
   );
 }

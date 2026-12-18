@@ -54,7 +54,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   staffRoutes(app, { db, now });
   settingsRoutes(app, { db });
   productRoutes(app, { db });
-  saleRoutes(app, { db });
+  saleRoutes(app, { db, now });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

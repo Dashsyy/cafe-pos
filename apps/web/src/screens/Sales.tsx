@@ -1,15 +1,34 @@
 import { useEffect, useState } from 'react';
-import { formatMoney, money, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
-import { api } from '../api.js';
-import { ErrorMessage, T } from '../i18n.js';
+import { formatMoney, money, type ApiErrorCode, type ReviewFlag, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
+import { api, ApiError } from '../api.js';
+import { useConnection } from '../connection.js';
+import { WaitingIcon } from '../icons.js';
+import { Bilingual, ErrorMessage, T, text } from '../i18n.js';
+import { retrySale, sendWaitingSales, waitingSales, type WaitingSale } from '../offline.js';
 import { useAction } from './forms.js';
 import { ReceiptDialog, receiptDate } from './Receipt.js';
 
-/** Recent sales: reprint receipts (FR-20). Owners can void or refund (FR-15). */
-export function SalesScreen({ role }: { role: Role }) {
+/** On a receipt that is saved on this register and not sent yet. */
+export function SavedOnRegister() {
+  return (
+    <p className="message message-waiting" role="status">
+      <span className="icon" aria-hidden="true">
+        <WaitingIcon />
+      </span>
+      <T k="savedOnRegister" />
+    </p>
+  );
+}
+
+/** Recent sales: reprint receipts (FR-20). Owners can void or refund (FR-15), and check flagged offline sales (NFR-04). */
+export function SalesScreen({ role, shopId }: { role: Role; shopId: string }) {
   const [sales, setSales] = useState<SaleSummary[] | null>(null);
   const [open, setOpen] = useState<SaleRecord | null>(null);
+  const [openWaiting, setOpenWaiting] = useState<WaitingSale | null>(null);
   const { error, run } = useAction();
+  // Reload when the internet comes back or a waiting sale is sent.
+  const { online, waiting, problems } = useConnection();
+  const waitingList = waitingSales(shopId);
 
   async function reload() {
     setSales(await api<SaleSummary[]>('GET', '/api/sales'));
@@ -17,15 +36,41 @@ export function SalesScreen({ role }: { role: Role }) {
   useEffect(() => {
     void run(reload);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [online, waiting, problems]);
 
   return (
     <section className="editor">
       <h1>
         <T k="sales" />
       </h1>
-      <ErrorMessage error={error} />
-      {sales?.length === 0 && (
+      {/* Offline is already shown at the top; waiting sales below can still be reprinted. */}
+      <ErrorMessage error={error instanceof ApiError && error.status === 0 ? null : error} />
+      {waitingList.length > 0 && (
+        <ul className="staff-list" aria-label="Waiting to send">
+          {[...waitingList].reverse().map((w) => (
+            <li key={w.sale.id}>
+              <button className="btn sale-row" data-testid="waiting-row" onClick={() => setOpenWaiting(w)}>
+                <span className="sale-no">{w.record.receiptNo}</span>
+                <span>{receiptDate(w.record.createdAt)}</span>
+                <span>{w.record.staffName}</span>
+                <span className="sale-total">{formatMoney(money(w.record.currency, w.record.total))}</span>
+                <span className="sale-status">
+                  {w.problem ? (
+                    <>
+                      <span aria-hidden="true">!</span> <T k="couldNotSend" inline />
+                    </>
+                  ) : (
+                    <>
+                      <WaitingIcon /> <T k="waitingToSend" inline />
+                    </>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {sales?.length === 0 && waitingList.length === 0 && (
         <p>
           <T k="noSales" />
         </p>
@@ -52,14 +97,50 @@ export function SalesScreen({ role }: { role: Role }) {
                     <span aria-hidden="true">↩</span> <T k="refunded" inline /> {formatMoney(money(s.currency, s.refundedAmount))}
                   </>
                 ) : null}
+                {s.needsReview && (
+                  <span className="needs-review">
+                    <span aria-hidden="true">!</span> <T k="needsReview" inline />
+                  </span>
+                )}
               </span>
             </button>
           </li>
         ))}
       </ul>
 
+      {openWaiting && (
+        <ReceiptDialog sale={openWaiting.record} onClose={() => setOpenWaiting(null)}>
+          <SavedOnRegister />
+          {openWaiting.problem && (
+            <>
+              <ErrorMessage error={new ApiError(400, { error: openWaiting.problem as ApiErrorCode })} />
+              <button
+                className="btn btn-quiet-light"
+                onClick={() => {
+                  retrySale(shopId, openWaiting.sale.id);
+                  setOpenWaiting(null);
+                  void sendWaitingSales(shopId);
+                }}
+              >
+                <T k="tryAgain" />
+              </button>
+            </>
+          )}
+        </ReceiptDialog>
+      )}
+
       {open && (
         <ReceiptDialog sale={open} onClose={() => setOpen(null)}>
+          {open.review.flags.length > 0 && (
+            <Review
+              sale={open}
+              role={role}
+              onChecked={async (updated) => {
+                setOpen(updated);
+                await reload();
+              }}
+            />
+          )}
           {role === 'owner' && (
             <Corrections
               sale={open}
@@ -72,6 +153,42 @@ export function SalesScreen({ role }: { role: Role }) {
         </ReceiptDialog>
       )}
     </section>
+  );
+}
+
+/** NFR-04: why an offline sale was flagged. An owner marks it as checked; the sale itself never changes. */
+function Review({ sale, role, onChecked }: { sale: SaleRecord; role: Role; onChecked: (s: SaleRecord) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const checked = sale.review.checkedBy;
+  return (
+    <div className="review" data-testid="review">
+      <h2>
+        <span aria-hidden="true">{checked ? '✓' : '!'}</span> <T k={checked ? 'sentLater' : 'needsReview'} inline />
+      </h2>
+      <ul>
+        {sale.review.flags.map((f: ReviewFlag) => (
+          <li key={f}>
+            <Bilingual km={text[`flag_${f}`].km} en={text[`flag_${f}`].en} />
+          </li>
+        ))}
+      </ul>
+      {checked ? (
+        <p>
+          <T k="checkedBy" inline /> {checked.staffName}, {receiptDate(checked.at)}
+        </p>
+      ) : (
+        role === 'owner' && (
+          <button
+            className="btn btn-quiet-light"
+            disabled={busy}
+            onClick={() => run(async () => onChecked(await api<SaleRecord>('POST', `/api/sales/${sale.id}/review`)))}
+          >
+            <T k="markChecked" />
+          </button>
+        )
+      )}
+      <ErrorMessage error={error} />
+    </div>
   );
 }
 

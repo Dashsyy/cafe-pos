@@ -49,8 +49,8 @@ npm test
 ```
 
 This runs three checks in order: the type check, the unit tests (Vitest), then the browser tests (Playwright).
-The browser tests start their own copy of the app on ports 3001 and 5174, with an empty database,
-so they never touch your own data.
+The browser tests build the app and start their own copy on port 3001, with an empty database,
+so they never touch your own data. They use the built app because only it works offline.
 
 ## Run it the way production does
 
@@ -63,6 +63,7 @@ npm start
 ```
 
 Then open http://localhost:3000. The server shows the built page and answers the API.
+Use this to try offline selling: `npm run dev` does not keep an offline copy of the app.
 
 ## Folders
 
@@ -89,8 +90,23 @@ uses row-level security: it shows only that shop's rows, even if a query forgets
 - Receipts print through the browser's print window, sized for 58 mm or 80 mm paper.
   Choose the paper size in the receipt window; each device remembers its choice.
 
+## Selling with no internet (NFR-04, NFR-05)
+
+- The built app keeps a copy of itself in the browser (`apps/web/public/sw.js`), so the register opens with no internet.
+- The register keeps a copy of the shop, staff list, menu and the staff's scrambled PINs (`apps/web/src/offline.ts`).
+  PINs are checked on the device with the same rule: 5 wrong tries lock that person for 5 minutes.
+- A cash sale made offline is saved on the device first, then the receipt shows. The top bar shows "Offline"
+  and how many sales are waiting to send. They are sent in order every 10 seconds and as soon as the internet is back.
+- Each sale keeps its own id, so a sale sent twice is saved once.
+- The server keeps an offline sale as the customer paid it. If prices, VAT or the riel rate had changed, a discount was over
+  the cashier limit, or the receipt number was already used, the sale gets "Needs review" on the Sales page.
+  An owner opens it and taps "Mark as checked". The sale itself never changes.
+- An owner cannot log the register out while sales are still waiting to send.
+- If someone switched staff while offline, the register asks for a PIN once more when the internet is back.
+
 ## Change log (NFR-13)
 
-Price changes, option price changes, new and archived products, settings changes, discounts, voids and refunds are saved
+Price changes, option price changes, new and archived products, settings changes, discounts, voids, refunds,
+flagged offline sales and owner checks are saved
 in the `audit_log` table with the staff member's name and the time. The server can add rows and
 read them, but the database refuses to change or delete them.

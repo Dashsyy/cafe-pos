@@ -61,7 +61,11 @@ export type ApiErrorCode =
   | 'no_register'
   | 'already_voided'
   | 'has_refunds'
-  | 'too_much_refund';
+  | 'too_much_refund'
+  | 'staff_changed'
+  // These two come from the register itself, not the server.
+  | 'sales_waiting'
+  | 'offline_pin_unknown';
 
 export interface ApiErrorBody {
   error: ApiErrorCode;
@@ -71,6 +75,12 @@ export interface ApiErrorBody {
   retryAfterSeconds?: number;
   /** For number_taken: the number to use instead. */
   nextNumber?: number;
+}
+
+/** A staff member's scrambled PIN, kept on a logged-in register so PINs can be checked offline (NFR-04). */
+export interface OfflinePin {
+  staffId: string;
+  pinHash: string;
 }
 
 export interface StaffMember {

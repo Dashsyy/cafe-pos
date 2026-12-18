@@ -151,6 +151,31 @@ export const text = {
     km: 'តម្លៃទាំងអស់ប្រើរូបិយប័ណ្ណគោល។ អាចប្តូរបានតែមុនពេលបន្ថែមមុខទំនិញដំបូង។',
     en: 'All prices use the main currency. It can only change before the first product is added.',
   },
+  offline: { km: 'គ្មានអ៊ីនធឺណិត', en: 'Offline' },
+  waitingToSend: { km: 'កំពុងរង់ចាំផ្ញើ', en: 'Waiting to send' },
+  couldNotSend: { km: 'ផ្ញើមិនបាន', en: 'Could not send' },
+  tryAgain: { km: 'ព្យាយាមម្តងទៀត', en: 'Try again' },
+  savedOnRegister: {
+    km: 'គ្មានអ៊ីនធឺណិត។ ការលក់នេះត្រូវបានរក្សាទុកនៅលើម៉ាស៊ីននេះ ហើយនឹងផ្ញើនៅពេលមានអ៊ីនធឺណិតវិញ។',
+    en: 'No internet. This sale is saved on this register and will be sent when the internet is back.',
+  },
+  needsReview: { km: 'ត្រូវពិនិត្យ', en: 'Needs review' },
+  sentLater: { km: 'លក់ពេលគ្មានអ៊ីនធឺណិត', en: 'Made offline' },
+  markChecked: { km: 'សម្គាល់ថាបានពិនិត្យ', en: 'Mark as checked' },
+  checkedBy: { km: 'បានពិនិត្យដោយ', en: 'Checked by' },
+  flag_prices_changed: {
+    km: 'តម្លៃ VAT ឬអត្រាប្តូរប្រាក់បានផ្លាស់ប្តូរ ខណៈម៉ាស៊ីនគ្មានអ៊ីនធឺណិត។ ការលក់ត្រូវបានរក្សាទុកតាមតម្លៃដែលអតិថិជនបានបង់។',
+    en: 'Prices, VAT or the riel rate changed while this register was offline. The sale is kept at what the customer paid.',
+  },
+  flag_discount_over_limit: {
+    km: 'ការបញ្ចុះតម្លៃលើសដែនកំណត់សម្រាប់អ្នកគិតលុយ',
+    en: 'A discount is over the cashier limit.',
+  },
+  flag_not_enough_cash: { km: 'ប្រាក់ទទួលមិនគ្រប់តម្លៃសរុប', en: 'The cash recorded does not cover the total.' },
+  flag_renumbered: {
+    km: 'លេខវិក្កយបត្រត្រូវបានប្រើរួចហើយ ដូច្នេះការលក់នេះបានលេខថ្មី',
+    en: 'The receipt number was already used, so this sale got a new number.',
+  },
 } satisfies Record<string, { km: string; en: string }>;
 
 export type TextKey = keyof typeof text;
@@ -249,6 +274,18 @@ export function errorText(error: unknown): { km: string; en: string } {
       return { km: 'ការលក់នេះមានការសងប្រាក់វិញ មិនអាចលុបចោលបានទេ', en: 'This sale has refunds, so it cannot be voided.' };
     case 'too_much_refund':
       return { km: 'ចំនួនសងវិញលើសពីចំនួនដែលបានលក់', en: 'That is more than is left to refund.' };
+    case 'staff_changed':
+      return { km: 'អ្នកប្រើម៉ាស៊ីនបានផ្លាស់ប្តូរ សូមបញ្ចូល PIN ម្តងទៀត', en: 'The person on this register changed. Please enter your PIN again.' };
+    case 'sales_waiting':
+      return {
+        km: 'មានការលក់កំពុងរង់ចាំផ្ញើ។ សូមភ្ជាប់អ៊ីនធឺណិត ហើយរង់ចាំមុនពេលចាកចេញ',
+        en: 'Some sales are still waiting to be sent. Connect to the internet and wait before logging out.',
+      };
+    case 'offline_pin_unknown':
+      return {
+        km: 'គ្មានអ៊ីនធឺណិត ហើយម៉ាស៊ីននេះមិនទាន់ស្គាល់ PIN របស់អ្នក',
+        en: 'No internet, and this register does not have your PIN yet. Ask someone already signed in, or connect.',
+      };
     case 'not_logged_in':
     case 'no_staff':
       return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };
