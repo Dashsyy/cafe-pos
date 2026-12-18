@@ -178,7 +178,7 @@ export const text = {
   },
   customerScreen: { km: 'អេក្រង់អតិថិជន', en: 'Customer screen' },
   tablet: { km: 'ថេប្លេត', en: 'Tablet' },
-  connecting: { km: 'កំពុងភ្ជាប់…', en: 'Connecting…' },
+  connecting: { km: 'កំពុងភ្ជាប់ឡើងវិញ…', en: 'Reconnecting…' },
   fillScreen: { km: 'ចុចដើម្បីពេញអេក្រង់', en: 'Tap to fill the screen' },
   stillNeeded: { km: 'នៅខ្វះ', en: 'Still needed' },
   pairTitle: { km: 'ភ្ជាប់ថេប្លេត ឬទូរស័ព្ទ', en: 'Pair a tablet or phone' },
