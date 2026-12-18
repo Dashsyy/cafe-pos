@@ -31,12 +31,14 @@ import {
   type KhqrRequest,
   type NewKhqrSale,
   receiptNumberOf,
+  drawerEffect,
 } from '@cafe-pos/shared';
 import { showOnCustomerScreen, thankCustomer } from '../customerScreen.js';
 import { api, ApiError } from '../api.js';
 import { connection, useConnection } from '../connection.js';
 import { nextReceiptNumber, setNextReceiptNumber } from '../device.js';
 import { queueSale, savedProducts, saveProducts, sendWaitingSales, staffChangedOffline, waitingSales } from '../offline.js';
+import { addToDrawer, waitingShiftChanges } from '../shift.js';
 import { CashDialog } from './Cash.js';
 import { KhqrDialog, KhqrOfflineNote, pendingKhqr, setPendingKhqr } from './Khqr.js';
 import { ReceiptDialog } from './Receipt.js';
@@ -61,7 +63,18 @@ function loadCart(key: string): Cart {
 const nameOf = (x: { nameKm: string; nameEn: string }) => <Bilingual km={x.nameKm || x.nameEn} en={x.nameKm ? x.nameEn : ''} />;
 
 /** FR-10 to FR-13: the cashier screen. Menu on the left, the order on the right. */
-export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaff; register: RegisterState['register'] }) {
+export function Sell({
+  shop,
+  staff,
+  register,
+  shiftId,
+}: {
+  shop: Shop;
+  staff: CurrentStaff;
+  register: RegisterState['register'];
+  /** FR-30: the open shift. Sell is only shown while one is open. */
+  shiftId: string;
+}) {
   const role = staff.role;
   const { online } = useConnection();
   const storageKey = `cafe-pos:cart:${shop.id}`;
@@ -150,6 +163,7 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
       const order: NewKhqrSale = {
         id: crypto.randomUUID(),
         staffId: staff.id,
+        shiftId,
         settings: { currency: shop.currency, khrPerUsd: shop.khrPerUsd, vat: shop.vat },
         lines: c.lines.map(({ key: _key, ...line }) => line),
         saleDiscount: c.saleDiscount,
@@ -178,6 +192,8 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
     const p = sale.payment;
     thankCustomer(customerView(cartRef.current, customerShop, 'thanks', { usd: p.receivedUsd, khr: p.receivedKhr, changeMode: p.changeMode }));
     setCashReceived(null);
+    // FR-30: this register's own count of the drawer, used if the shift is closed offline.
+    if (p.method === 'cash') addToDrawer(shop.id, drawerEffect(p));
     setNextReceiptNumber(shop.id, register.code, number + 1);
     setCart(emptyCart());
     setOpenLine(null);
@@ -211,6 +227,7 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
         id: saleId,
         number: nextReceiptNumber(shop.id, register.code, register.nextNumber),
         staffId: staff.id,
+        shiftId,
         createdAt: new Date().toISOString(),
         offline: false,
         settings: { currency: shop.currency, khrPerUsd: shop.khrPerUsd, vat: shop.vat },
@@ -220,7 +237,8 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
         payment: { method: 'cash', ...payment },
       };
       // Offline, sales already waiting, or a staff switch the server does not know yet: save it here.
-      if (!connection().online || waitingSales(shop.id).length > 0 || staffChangedOffline(shop.id)) {
+      // Also when the shift was opened offline and the server does not know it yet.
+      if (!connection().online || waitingSales(shop.id).length > 0 || staffChangedOffline(shop.id) || waitingShiftChanges(shop.id).length > 0) {
         saveOffline(sale);
         return;
       }
@@ -427,7 +445,7 @@ export function Sell({ shop, staff, register }: { shop: Shop; staff: CurrentStaf
             {khqrAvailable && (
               <button
                 className="btn btn-main btn-big"
-                disabled={cart.lines.length === 0 || totals.total <= 0 || !online || pay.busy}
+                disabled={cart.lines.length === 0 || totals.total <= 0 || !online || pay.busy || waitingShiftChanges(shop.id).length > 0}
                 onClick={showKhqr}
               >
                 <T k="showKhqr" />

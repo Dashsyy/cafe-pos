@@ -1,6 +1,7 @@
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import type { NewSale, OfflinePin, Product, RegisterState, SaleRecord } from '@cafe-pos/shared';
 import { api, ApiError } from './api.js';
+import { sendShiftChanges } from './shift.js';
 import { setWaiting } from './connection.js';
 
 /**
@@ -157,6 +158,8 @@ export function sendWaitingSales(shopId: string): Promise<void> {
     // Wait one step, so `sending` is set before any work can finish.
     await Promise.resolve();
     try {
+      // A shift opened offline goes first, so the sales after it have their shift (FR-30).
+      if (!(await sendShiftChanges(shopId))) return;
       for (const item of waitingSales(shopId)) {
         if (item.problem) continue;
         try {

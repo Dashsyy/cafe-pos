@@ -32,6 +32,8 @@ export interface NewSale {
   number: number;
   /** Who made the sale. */
   staffId: string;
+  /** The register's open shift (FR-30). Cash goes into that shift's drawer. */
+  shiftId: string | null;
   /** When the sale was made, by the register's clock. Only used for offline sales. */
   createdAt: string;
   /**

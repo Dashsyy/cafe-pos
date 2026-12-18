@@ -8,6 +8,7 @@ import { ApiError } from '../errors.js';
 import type { KhqrProvider, ProviderPayment } from '../khqr/provider.js';
 import { FakeKhqrProvider, FAKE_SIGNATURE_HEADER } from '../khqr/fake.js';
 import { uuidString } from './register.js';
+import { requireOpenShift } from './shifts.js';
 import { checkSale, insertSale, loadSale, lockSale, newSaleSchema } from './sales.js';
 
 /** A KHQR code can be paid for 15 minutes. */
@@ -177,6 +178,7 @@ export function khqrRoutes(app: FastifyInstance, { db, now, provider }: KhqrOpti
       const existing = await loadRow(tx, body.id);
       if (existing) return { existing: await view(tx, existing) };
       if (await loadSale(tx, reg.shopId, body.id)) throw new ApiError(409, { error: 'invalid_input' });
+      await requireOpenShift(tx, registerId, body.shiftId);
       const cur = body.settings.currency;
       const sale: NewSale = {
         ...body,

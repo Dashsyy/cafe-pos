@@ -43,6 +43,7 @@ describe('cash sales, receipts, voids and refunds (FR-15, FR-16, KH-02, NFR-13)'
       id: randomUUID(),
       number: nextNumber++,
       staffId,
+      shiftId: shop.shiftId,
       createdAt: new Date().toISOString(),
       offline: false,
       settings: { currency: 'USD', khrPerUsd: 4100, vat: 'off' },

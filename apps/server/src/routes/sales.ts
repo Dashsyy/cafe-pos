@@ -31,6 +31,7 @@ import { withShop, type Db, type Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
 import { loadProducts } from './products.js';
 import { uuidString } from './register.js';
+import { openShiftId, requireOpenShift } from './shifts.js';
 
 const discountSchema = {
   type: ['object', 'null'],
@@ -83,6 +84,7 @@ export const newSaleSchema = {
     id: uuidString,
     number: { type: 'integer', minimum: 1, maximum: 999999 },
     staffId: uuidString,
+    shiftId: { anyOf: [uuidString, { type: 'null' }] },
     createdAt: { type: 'string', format: 'date-time' },
     offline: { type: 'boolean' },
     settings: {
@@ -395,8 +397,8 @@ export async function insertSale(
   await tx.query(
     `insert into sales (id, shop_id, register_id, number, receipt_no, staff_id, staff_name, currency, khr_per_usd, vat, tin,
        subtotal, line_discounts, sale_discount, sale_discount_kind, sale_discount_value, sale_discount_reason, total, tax,
-       created_at, received_at, offline, review_flags, khqr_request_id)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)`,
+       created_at, received_at, offline, review_flags, khqr_request_id, shift_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
     [
       body.id,
       shopId,
@@ -422,6 +424,7 @@ export async function insertSale(
       body.offline,
       flags,
       khqr?.requestId ?? null,
+      body.shiftId ?? null,
     ],
   );
 
@@ -522,6 +525,8 @@ export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () 
       // Sent twice (for example after a lost connection): the first one counts, nothing is added.
       const existing = await loadSale(tx, reg.shopId, body.id);
       if (existing) return { sale: existing, created: false };
+      // FR-30: an online sale goes into the register's open shift. An offline one keeps the shift it was made in.
+      if (!body.offline) await requireOpenShift(tx, registerId, body.shiftId);
       return insertSale(tx, { shopId: reg.shopId, registerId, at, body, lenient: body.offline });
     }).catch(async (e: unknown) => {
       if ((e as { code?: string }).code !== '23505') throw e;
@@ -637,13 +642,10 @@ export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () 
         if (!sale) throw new ApiError(404, { error: 'not_found' });
         if (sale.void) throw new ApiError(409, { error: 'already_voided' });
         if (sale.refunds.length > 0) throw new ApiError(409, { error: 'has_refunds' });
-        await tx.query('insert into sale_voids (shop_id, sale_id, staff_id, staff_name, reason) values ($1, $2, $3, $4, $5)', [
-          reg.shopId,
-          sale.id,
-          reg.currentStaff.id,
-          reg.currentStaff.name,
-          reason,
-        ]);
+        await tx.query(
+          'insert into sale_voids (shop_id, sale_id, staff_id, staff_name, reason, shift_id) values ($1, $2, $3, $4, $5, $6)',
+          [reg.shopId, sale.id, reg.currentStaff.id, reg.currentStaff.name, reason, await openShiftId(tx, reg.registerId)],
+        );
         await audit(tx, reg.shopId, reg.currentStaff, 'sale_voided', sale.id, { receiptNo: sale.receiptNo, total: sale.total }, reason);
         return loadSale(tx, reg.shopId, sale.id);
       });
@@ -695,8 +697,8 @@ export function saleRoutes(app: FastifyInstance, { db, now }: { db: Db; now: () 
         const amount = parts.reduce((s, p) => s + p.amount, 0);
 
         const [refund] = await tx.query<{ id: string }>(
-          `insert into refunds (shop_id, sale_id, staff_id, staff_name, reason, amount) values ($1, $2, $3, $4, $5, $6) returning id`,
-          [reg.shopId, sale.id, reg.currentStaff.id, reg.currentStaff.name, reason, amount],
+          `insert into refunds (shop_id, sale_id, staff_id, staff_name, reason, amount, shift_id) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+          [reg.shopId, sale.id, reg.currentStaff.id, reg.currentStaff.name, reason, amount, await openShiftId(tx, reg.registerId)],
         );
         for (const p of parts) {
           await tx.query('insert into refund_lines (shop_id, refund_id, sale_line_id, quantity, amount) values ($1, $2, $3, $4, $5)', [

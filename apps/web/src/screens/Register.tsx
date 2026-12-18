@@ -6,6 +6,9 @@ import { startCustomerScreen } from '../customerScreen.js';
 import { CustomerButtons, CustomerWarnings } from './CustomerControls.js';
 import { OfflineIcon, WaitingIcon } from '../icons.js';
 import { Bilingual, ErrorMessage, T, khmerNumber, roleText, type TextKey } from '../i18n.js';
+import { syncShift, useShift, waitingShiftChanges } from '../shift.js';
+import { OpenShiftForm, ShiftScreen } from './Shift.js';
+import { SummaryScreen } from './Summary.js';
 import { sendWaitingSales, setStaffChangedOffline, updateCounts, waitingSales } from '../offline.js';
 import { useAction } from './forms.js';
 import { MenuScreen } from './Menu.js';
@@ -15,7 +18,7 @@ import { Sell } from './Sell.js';
 import { StaffScreen } from './Staff.js';
 
 type CurrentStaff = NonNullable<RegisterState['currentStaff']>;
-type Page = 'sell' | 'sales' | 'menu' | 'staff' | 'settings';
+type Page = 'sell' | 'shift' | 'sales' | 'summary' | 'menu' | 'staff' | 'settings';
 
 interface Props {
   state: RegisterState & { currentStaff: CurrentStaff };
@@ -32,7 +35,7 @@ function useSendWaitingSales(shopId: string) {
   useEffect(() => {
     updateCounts(shopId);
     const tick = () => {
-      if (waitingSales(shopId).some((i) => !i.problem)) void sendWaitingSales(shopId);
+      if (waitingSales(shopId).some((i) => !i.problem) || waitingShiftChanges(shopId).length > 0) void sendWaitingSales(shopId);
       // Nothing to send, but offline: a small request tells us when the internet is back.
       else if (!navigator.onLine || !online) void api('GET', '/api/health').catch(() => {});
     };
@@ -86,7 +89,13 @@ export function Register({ state, onState, onLoggedOut }: Props) {
   const { busy, error, run } = useAction();
   const me = state.currentStaff;
   const isOwner = me.role === 'owner';
-  const pages: Page[] = isOwner ? ['sell', 'sales', 'menu', 'staff', 'settings'] : ['sell', 'sales'];
+  const pages: Page[] = isOwner ? ['sell', 'shift', 'sales', 'summary', 'menu', 'staff', 'settings'] : ['sell', 'shift', 'sales'];
+  const shift = useShift(state.shop.id);
+  const { online } = useConnection();
+  // FR-30: follow the server's open shift when online, for example after this browser's storage was cleared.
+  useEffect(() => {
+    if (online) void syncShift(state.shop.id).catch(() => {});
+  }, [online, state.shop.id]);
   const refresh = async () => onState(await api<RegisterState>('GET', '/api/register'));
   useSendWaitingSales(state.shop.id);
   // FR-22 to FR-29: keep the customer screen up to date while the register is open.
@@ -106,7 +115,9 @@ export function Register({ state, onState, onLoggedOut }: Props) {
 
   async function logOut() {
     // Logging out would stop waiting sales from being sent, so they must go first.
-    if (waitingSales(state.shop.id).length > 0) throw new ApiError(409, { error: 'sales_waiting' });
+    if (waitingSales(state.shop.id).length > 0 || waitingShiftChanges(state.shop.id).length > 0) {
+      throw new ApiError(409, { error: 'sales_waiting' });
+    }
     await api('POST', '/api/logout');
     onLoggedOut();
   }
@@ -151,8 +162,15 @@ export function Register({ state, onState, onLoggedOut }: Props) {
       {isOwner && page === 'staff' && <StaffScreen currentStaffId={me.id} onChanged={refresh} />}
       {isOwner && page === 'menu' && <MenuScreen shop={state.shop} />}
       {isOwner && page === 'settings' && <SettingsScreen shop={state.shop} onSaved={refresh} />}
+      {isOwner && page === 'summary' && <SummaryScreen shopName={state.shop.name} />}
       {page === 'sales' && <SalesScreen role={me.role} shopId={state.shop.id} />}
-      {(page === 'sell' || (!isOwner && page !== 'sales')) && <Sell shop={state.shop} staff={me} register={state.register} />}
+      {page === 'shift' && <ShiftScreen shopId={state.shop.id} staff={me} />}
+      {page === 'sell' &&
+        (shift ? (
+          <Sell shop={state.shop} staff={me} register={state.register} shiftId={shift.id} />
+        ) : (
+          <OpenShiftForm shopId={state.shop.id} staff={me} />
+        ))}
     </main>
   );
 }

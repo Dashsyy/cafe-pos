@@ -160,6 +160,18 @@ export function Receipt({ sale }: { sale: SaleRecord }) {
   );
 }
 
+/** Prints the page's print area. The printer page is as wide as the paper, and as long as what is printed. */
+export function printOnPaper(paper: Paper) {
+  let style = document.getElementById('receipt-page-size');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'receipt-page-size';
+    document.head.appendChild(style);
+  }
+  style.textContent = `@page { size: ${paper}mm auto; margin: 0; }`;
+  window.print();
+}
+
 /** Shows a receipt with Print, and puts a copy where only the printer sees it. */
 export function ReceiptDialog({
   sale,
@@ -174,17 +186,7 @@ export function ReceiptDialog({
 }) {
   const [paper, setPaper] = useState<Paper>(paperWidth());
 
-  function print() {
-    // The printer page is as wide as the paper, and as long as the receipt.
-    let style = document.getElementById('receipt-page-size');
-    if (!style) {
-      style = document.createElement('style');
-      style.id = 'receipt-page-size';
-      document.head.appendChild(style);
-    }
-    style.textContent = `@page { size: ${paper}mm auto; margin: 0; }`;
-    window.print();
-  }
+  const print = () => printOnPaper(paper);
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Receipt">

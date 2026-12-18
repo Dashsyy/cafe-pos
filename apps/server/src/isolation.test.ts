@@ -127,7 +127,7 @@ describe('shop separation', () => {
         url: '/api/sales',
         headers: { cookie: b.cookie },
         payload: {
-          ...saleBase(b.ownerId),
+          ...saleBase(b.ownerId, b.shiftId),
           id: '11111111-1111-4111-8111-111111111111',
           number: 1,
           lines: [lineOf(product, 'secret note')],
@@ -146,7 +146,7 @@ describe('shop separation', () => {
     expect((await as('POST', `/api/sales/${sale.id}/refunds`, { reason: 'x', lines: [{ saleLineId: sale.lines[0].id, quantity: 1 }] })).statusCode).toBe(404);
     // Shop A cannot sell shop B's product either.
     const steal = await as('POST', '/api/sales', {
-      ...saleBase(a.ownerId),
+      ...saleBase(a.ownerId, a.shiftId),
       id: '22222222-2222-4222-8222-222222222222',
       number: 1,
       lines: [lineOf(product)],
@@ -157,7 +157,7 @@ describe('shop separation', () => {
     expect(steal.json()).toEqual({ error: 'menu_changed' });
     // Re-sending shop B's sale id from shop A does not reveal it.
     const replay = await as('POST', '/api/sales', {
-      ...saleBase(a.ownerId),
+      ...saleBase(a.ownerId, a.shiftId),
       id: sale.id,
       number: 1,
       lines: [],
@@ -169,7 +169,7 @@ describe('shop separation', () => {
     // Nor does sending it as an offline sale, even with a real item of shop A's.
     const own = (await as('POST', '/api/products', { ...latte, nameEn: 'A latte', optionGroups: [] })).json();
     const offlineReplay = await as('POST', '/api/sales', {
-      ...saleBase(a.ownerId),
+      ...saleBase(a.ownerId, a.shiftId),
       id: sale.id,
       number: 1,
       offline: true,
@@ -182,7 +182,7 @@ describe('shop separation', () => {
     expect(offlineReplay.json()).toEqual({ error: 'invalid_input' });
     // Shop A's offline sale naming shop B's product keeps no link to it.
     const offlineSteal = await as('POST', '/api/sales', {
-      ...saleBase(a.ownerId),
+      ...saleBase(a.ownerId, a.shiftId),
       id: '33333333-3333-4333-8333-333333333333',
       number: 2,
       offline: true,
@@ -199,9 +199,10 @@ describe('shop separation', () => {
   });
 });
 
-function saleBase(staffId: string) {
+function saleBase(staffId: string, shiftId: string) {
   return {
     staffId,
+    shiftId,
     createdAt: new Date().toISOString(),
     offline: false,
     settings: { currency: 'USD', khrPerUsd: 4100, vat: 'off' },

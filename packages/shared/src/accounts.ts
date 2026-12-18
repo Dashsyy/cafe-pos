@@ -66,6 +66,10 @@ export type ApiErrorCode =
   | 'khqr_not_set_up'
   | 'khqr_closed'
   | 'already_paid'
+  | 'no_shift'
+  | 'shift_open'
+  | 'shift_closed'
+  | 'note_needed'
   // These two come from the register itself, not the server.
   | 'sales_waiting'
   | 'offline_pin_unknown';

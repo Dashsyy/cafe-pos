@@ -1447,3 +1447,75 @@ input:focus-visible {
   align-items: baseline;
   margin-bottom: 8px;
 }
+
+/* Shifts (FR-30) and the daily summary (FR-31). */
+.shift .cash-inputs {
+  max-width: 560px;
+}
+.shift-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0 0 24px;
+}
+.shift-facts div {
+  display: contents;
+}
+.shift-facts dt {
+  font-weight: 600;
+}
+.shift-facts dd {
+  margin: 0;
+}
+.shift-close {
+  border-top: 2px solid var(--page-text);
+  padding-top: 16px;
+}
+.shift-close h2 {
+  margin: 0;
+}
+.shift-report {
+  margin-bottom: 24px;
+}
+.shift-table,
+.summary-table {
+  border-collapse: collapse;
+  width: min(720px, 100%);
+  background: #ffffff;
+}
+.shift-table th,
+.shift-table td,
+.summary-table th,
+.summary-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--page-bg);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.shift-table th[scope='row'],
+.summary-table th[scope='row'] {
+  text-align: left;
+  font-weight: 600;
+}
+.shift-difference {
+  background: var(--paid-bg);
+  font-weight: 600;
+}
+.summary-controls {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+.summary-controls .field {
+  max-width: 240px;
+}
+.summary-strong {
+  font-weight: 600;
+  background: var(--page-bg);
+}
+.summary-extra {
+  color: var(--page-text);
+  opacity: 0.85;
+  font-size: 0.9rem;
+}

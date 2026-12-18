@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from './app.js';
 import { openDb, type Db } from './db.js';
@@ -34,6 +35,8 @@ export interface TestShop {
   shopId: string;
   ownerId: string;
   email: string;
+  /** The register's open shift (FR-30). createShop opens one, so the shop is ready to sell. */
+  shiftId: string;
 }
 
 let counter = 0;
@@ -53,7 +56,22 @@ export async function createShop(t: TestApp, name = 'Shop', pin = '1111'): Promi
     payload: { email, code: t.messages.lastCode(email, 'verify_email') },
   });
   const state = verify.json();
-  return { cookie: cookieOf(verify), shopId: state.shop.id, ownerId: state.currentStaff.id, email };
+  const shop = { cookie: cookieOf(verify), shopId: state.shop.id, ownerId: state.currentStaff.id, email, shiftId: '' };
+  shop.shiftId = await openShift(t, shop, shop.ownerId);
+  return shop;
+}
+
+/** Opens a shift on the shop's register with $20 and 40,000 riel in the drawer. Returns its id. */
+export async function openShift(t: TestApp, shop: Pick<TestShop, 'cookie'>, staffId: string, start = { usd: 2000, khr: 40000 }) {
+  const id = randomUUID();
+  const res = await t.app.inject({
+    method: 'POST',
+    url: '/api/shifts',
+    headers: { cookie: shop.cookie },
+    payload: { id, staffId, openedAt: new Date().toISOString(), start, offline: false },
+  });
+  if (res.statusCode !== 201) throw new Error(`open shift failed: ${res.body}`);
+  return id;
 }
 
 export async function addStaff(t: TestApp, shop: TestShop, name: string, role: 'owner' | 'cashier', pin: string) {

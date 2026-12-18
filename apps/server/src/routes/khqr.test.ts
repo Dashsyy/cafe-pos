@@ -32,6 +32,7 @@ describe('KHQR payment (FR-17, FR-18, KH-03, KH-04)', () => {
     return {
       id: randomUUID(),
       staffId,
+      shiftId: shop.shiftId,
       settings: { currency: 'USD', khrPerUsd: 4100, vat: 'off' },
       lines: [{ ...rest, note: 'no ice', discount: null }],
       saleDiscount: null,
@@ -92,6 +93,7 @@ describe('KHQR payment (FR-17, FR-18, KH-03, KH-04)', () => {
       {
         id: randomUUID(),
         staffId: other.ownerId,
+        shiftId: other.shiftId,
         settings: { currency: 'KHR', khrPerUsd: 4100, vat: 'off' },
         lines: [{ ...rest, note: '', discount: null }],
         saleDiscount: null,

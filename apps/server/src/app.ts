@@ -12,6 +12,7 @@ import { khqrRoutes } from './routes/khqr.js';
 import { productRoutes } from './routes/products.js';
 import { registerRoutes } from './routes/register.js';
 import { saleRoutes } from './routes/sales.js';
+import { shiftRoutes } from './routes/shifts.js';
 import { settingsRoutes } from './routes/settings.js';
 import { staffRoutes } from './routes/staff.js';
 
@@ -62,6 +63,7 @@ export async function buildApp({ db, messages, webDir, now = () => new Date(), l
   saleRoutes(app, { db, now });
   displayRoutes(app, { db, now, hub: new DisplayHub() });
   khqrRoutes(app, { db, now, provider: khqr });
+  shiftRoutes(app, { db, now });
 
   if (webDir) {
     const { default: fastifyStatic } = await import('@fastify/static');

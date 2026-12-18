@@ -146,9 +146,27 @@ How it works:
   marks it given back and says how.
 - Not built yet: splitting one sale between cash and KHQR (FR-19 is a "Should").
 
+## Shifts and the daily summary (FR-30, FR-31)
+
+- **Open a shift:** before the first sale, the cashier counts the cash in the drawer, dollars and riel apart.
+  Selling needs an open shift on that register. Opening works with no internet too; it is sent later, before
+  the sales made in it.
+- **Close a shift** (the **Shift** page): count the drawer again. This is a *blind count*: the cashier is only
+  told whether it matches. If not, they count again or write what happened. After closing, the page shows the
+  starting cash, cash from sales, cash paid back (voids and refunds of cash sales), expected cash, the count and
+  the difference, in dollars and riel. A closed shift is never changed. Closing offline uses this register's own
+  figures and is sent later; the server works the shift out again from the saved sales, so late offline sales
+  still count.
+- KHQR money does not go into the drawer, and KHQR refunds go back through the bank.
+- **Daily summary** (owners, **Daily summary** page): pick a day (midnight to midnight, Cambodia time). It shows
+  the number of sales, sales before discount, discounts, VAT, total, refunds, net sales, cash and KHQR totals,
+  KHQR sales marked paid by hand, voided sales (left out of the totals), and each shift's cash.
+  **Print** sends it to the receipt printer.
+- Not built yet: reports by product, category or staff (FR-32) and CSV export (FR-33), both "Should".
+
 ## Change log (NFR-13)
 
 Price changes, option price changes, new and archived products, settings changes, discounts, voids, refunds,
-flagged offline sales, KHQR payments marked paid by hand, KHQR money given back and owner checks are saved
+flagged offline sales, KHQR payments marked paid by hand, KHQR money given back, shifts opened and closed, and owner checks are saved
 in the `audit_log` table with the staff member's name and the time. The server can add rows and
 read them, but the database refuses to change or delete them.

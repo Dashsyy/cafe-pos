@@ -214,6 +214,51 @@ export const text = {
   markRefunded: { km: 'សម្គាល់ថាបានប្រគល់វិញ', en: 'Mark as given back' },
   refundedBy: { km: 'បានប្រគល់វិញដោយ', en: 'Given back by' },
   howGivenBack: { km: 'របៀបប្រគល់វិញ (ឧ. ផ្ទេរតាម ABA)', en: 'How it was given back (for example: ABA transfer)' },
+  shift: { km: 'វេនការងារ', en: 'Shift' },
+  summary: { km: 'សង្ខេបប្រចាំថ្ងៃ', en: 'Daily summary' },
+  openShift: { km: 'បើកវេន', en: 'Open shift' },
+  openShiftHelp: {
+    km: 'រាប់សាច់ប្រាក់ក្នុងថតលុយ មុនពេលលក់ដំបូង។',
+    en: 'Count the cash in the drawer before the first sale.',
+  },
+  drawerDollars: { km: 'ដុល្លារក្នុងថត', en: 'Dollars in the drawer' },
+  drawerRiel: { km: 'រៀលក្នុងថត', en: 'Riel in the drawer' },
+  openedBy: { km: 'បើកដោយ', en: 'Opened by' },
+  closedBy: { km: 'បិទដោយ', en: 'Closed by' },
+  startingCash: { km: 'សាច់ប្រាក់ដើមវេន', en: 'Starting cash' },
+  cashSalesIn: { km: 'សាច់ប្រាក់ពីការលក់', en: 'Cash from sales' },
+  cashPaidBack: { km: 'សាច់ប្រាក់សងវិញ', en: 'Cash paid back' },
+  expectedCash: { km: 'សាច់ប្រាក់ដែលគួរមាន', en: 'Expected cash' },
+  countedCash: { km: 'សាច់ប្រាក់ដែលរាប់បាន', en: 'Counted cash' },
+  difference: { km: 'ខុសគ្នា', en: 'Difference' },
+  countMatches: { km: 'ត្រូវគ្នា', en: 'Count matches' },
+  closeShift: { km: 'បិទវេន', en: 'Close shift' },
+  closeShiftHelp: {
+    km: 'រាប់សាច់ប្រាក់ទាំងអស់ក្នុងថត ដុល្លារ និងរៀលដាច់ពីគ្នា។ ចំនួនដែលគួរមាននឹងបង្ហាញក្រោយពេលបិទវេន។',
+    en: 'Count all the cash in the drawer, dollars and riel apart. The expected amount shows after the shift is closed.',
+  },
+  countMismatch: {
+    km: 'ចំនួនដែលរាប់មិនត្រូវនឹងចំនួនដែលគួរមាន។ រាប់ម្តងទៀត ឬសរសេរពីអ្វីដែលបានកើតឡើង។',
+    en: 'The count does not match what was expected. Count again, or write what happened.',
+  },
+  countNote: { km: 'កំណត់ចំណាំ', en: 'What happened' },
+  shiftClosedTitle: { km: 'វេនបានបិទ', en: 'Shift closed' },
+  closedOffline: {
+    km: 'បិទពេលគ្មានអ៊ីនធឺណិត។ តួលេខនេះគណនាលើម៉ាស៊ីននេះ ហើយនឹងផ្ញើនៅពេលមានអ៊ីនធឺណិតវិញ។',
+    en: 'Closed without internet. These figures were worked out on this register and will be sent when the internet is back.',
+  },
+  shiftStillOpen: { km: 'វេននៅបើក', en: 'Still open' },
+  shifts: { km: 'វេនការងារ', en: 'Shifts' },
+  noShifts: { km: 'គ្មានវេនថ្ងៃនេះ', en: 'No shifts this day' },
+  taxVat: { km: 'អាករលើតម្លៃបន្ថែម (VAT)', en: 'VAT' },
+  salesCount: { km: 'ចំនួនការលក់', en: 'Number of sales' },
+  salesBeforeDiscount: { km: 'ការលក់មុនបញ្ចុះតម្លៃ', en: 'Sales before discount' },
+  refundsGiven: { km: 'ប្រាក់សងវិញ', en: 'Refunds' },
+  netSales: { km: 'ការលក់សុទ្ធ', en: 'Net sales' },
+  byCash: { km: 'សាច់ប្រាក់', en: 'Cash' },
+  byKhqr: { km: 'KHQR', en: 'KHQR' },
+  khqrByHand: { km: 'KHQR សម្គាល់ថាបានបង់ដោយដៃ', en: 'KHQR marked paid by hand' },
+  voidedSales: { km: 'ការលក់ដែលបានលុបចោល', en: 'Voided sales' },
   customerScreen: { km: 'អេក្រង់អតិថិជន', en: 'Customer screen' },
   tablet: { km: 'ថេប្លេត', en: 'Tablet' },
   connecting: { km: 'កំពុងភ្ជាប់ឡើងវិញ…', en: 'Reconnecting…' },
@@ -352,6 +397,14 @@ export function errorText(error: unknown): { km: string; en: string } {
       return { km: 'KHQR នេះត្រូវបានបោះបង់រួចហើយ', en: 'This KHQR was already cancelled.' };
     case 'already_paid':
       return { km: 'KHQR នេះបានបង់រួចហើយ', en: 'This KHQR is already paid.' };
+    case 'no_shift':
+      return { km: 'សូមបើកវេនមុនពេលលក់', en: 'Open a shift before selling.' };
+    case 'shift_open':
+      return { km: 'ម៉ាស៊ីននេះមានវេនបើករួចហើយ', en: 'This register already has an open shift.' };
+    case 'shift_closed':
+      return { km: 'វេននេះបានបិទរួចហើយ', en: 'This shift is already closed.' };
+    case 'note_needed':
+      return { km: 'ចំនួនមិនត្រូវគ្នា។ សូមសរសេរពីអ្វីដែលបានកើតឡើង', en: 'The count does not match. Please write what happened.' };
     case 'not_logged_in':
     case 'no_staff':
       return { km: 'សូមចូលម្តងទៀត', en: 'Please sign in again.' };

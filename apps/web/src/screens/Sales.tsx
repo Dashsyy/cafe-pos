@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { formatMoney, money, type ApiErrorCode, type KhqrProblem, type ReviewFlag, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
+import { drawerEffect, formatMoney, money, refundCash, type ApiErrorCode, type KhqrProblem, type ReviewFlag, type Role, type SaleRecord, type SaleSummary } from '@cafe-pos/shared';
 import { api, ApiError } from '../api.js';
 import { useConnection } from '../connection.js';
 import { WaitingIcon } from '../icons.js';
 import { Bilingual, ErrorMessage, T, text } from '../i18n.js';
 import { retrySale, sendWaitingSales, waitingSales, type WaitingSale } from '../offline.js';
+import { takeFromDrawer } from '../shift.js';
 import { useAction } from './forms.js';
 import { ReceiptDialog, receiptDate } from './Receipt.js';
 
@@ -146,6 +147,7 @@ export function SalesScreen({ role, shopId }: { role: Role; shopId: string }) {
             <Corrections
               sale={open}
               onDone={async (updated) => {
+                drawerAfterCorrection(shopId, open, updated);
                 setOpen(updated);
                 await reload();
               }}
@@ -369,4 +371,11 @@ function KhqrProblems() {
       <ErrorMessage error={error} />
     </div>
   );
+}
+
+/** FR-30: cash given back for a void or refund leaves this register's drawer. KHQR money goes back through the bank. */
+function drawerAfterCorrection(shopId: string, before: SaleRecord, after: SaleRecord) {
+  if (after.payment.method !== 'cash') return;
+  if (after.void && !before.void) takeFromDrawer(shopId, drawerEffect(after.payment));
+  for (const r of after.refunds.slice(before.refunds.length)) takeFromDrawer(shopId, refundCash(r.amount, after.currency));
 }

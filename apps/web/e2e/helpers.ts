@@ -30,7 +30,7 @@ export function uniqueEmail() {
   return `owner-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 }
 
-export async function signUp(page: Page, email: string) {
+export async function signUp(page: Page, email: string, openShift = true) {
   await page.goto('/');
   await page.getByRole('button', { name: /Sign up a new shop/ }).click();
   await page.getByLabel(/Email/).fill(email);
@@ -45,6 +45,15 @@ export async function signUp(page: Page, email: string) {
   await page.getByRole('button', { name: /Verify/ }).click();
   // Wait until the register is logged in, so later requests carry the login cookie.
   await expect(page.getByTestId('current-staff')).toBeVisible();
+  if (openShift) await openShiftWith(page);
+}
+
+/** FR-30: the first thing on a new register is counting the drawer. */
+export async function openShiftWith(page: Page, dollars = '', riel = '') {
+  await page.getByLabel(/Dollars in the drawer/).fill(dollars);
+  await page.getByLabel(/Riel in the drawer/).fill(riel);
+  await page.getByRole('button', { name: /Open shift/ }).click();
+  await expect(page.getByRole('region', { name: 'Menu' })).toBeVisible();
 }
 
 

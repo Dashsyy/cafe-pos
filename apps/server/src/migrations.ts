@@ -449,6 +449,54 @@ const migrations: { id: string; sql: string }[] = [
       grant select, insert on khqr_requests, khqr_events to cafe_app;
     `,
   },
+  {
+    id: '008_shifts',
+    sql: `
+      -- FR-30: a shift on one register, from the opening cash count to the closing count.
+      -- The id is made on the register, so a shift opened offline is saved once when sent.
+      create table shifts (
+        id uuid primary key,
+        shop_id uuid not null references shops(id) on delete cascade,
+        register_id uuid not null references registers(id),
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        start_usd int not null check (start_usd >= 0),
+        start_khr int not null check (start_khr >= 0),
+        opened_at timestamptz not null,
+        received_at timestamptz not null default now(),
+        offline boolean not null default false
+      );
+      create index shifts_register on shifts(register_id, opened_at);
+      -- Closing is its own row, so a shift row is never changed.
+      create table shift_closes (
+        shift_id uuid primary key references shifts(id) on delete cascade,
+        shop_id uuid not null references shops(id) on delete cascade,
+        staff_id uuid not null references staff(id),
+        staff_name text not null,
+        count_usd int not null check (count_usd >= 0),
+        count_khr int not null check (count_khr >= 0),
+        note text not null default '',
+        closed_at timestamptz not null,
+        received_at timestamptz not null default now()
+      );
+      -- Which drawer the money went into or came out of. No foreign key: an offline sale can arrive
+      -- before the shift it belongs to.
+      alter table sales add column shift_id uuid;
+      create index sales_shift on sales(shift_id);
+      alter table sale_voids add column shift_id uuid;
+      alter table refunds add column shift_id uuid;
+
+      alter table shifts enable row level security;
+      alter table shift_closes enable row level security;
+      create policy shop_isolation on shifts
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      create policy shop_isolation on shift_closes
+        using (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)
+        with check (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid);
+      grant select, insert on shifts, shift_closes to cafe_app;
+    `,
+  },
 ];
 
 export async function migrate(db: Db): Promise<void> {
